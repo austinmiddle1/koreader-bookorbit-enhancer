@@ -1,0 +1,125 @@
+# Phase 1: background Wi-Fi sync + offline home page
+
+**Gate (on the Kobo):** a day offline with no Wi-Fi prompts; syncs on its own once home.
+Background on the offline part: `offline-wifi-prompts.md`.
+
+## What you see
+- Nothing, most of the time. Every 30 min (while awake) the Kobo quietly turns Wi-Fi on, runs a
+  BookOrbit sync, and turns Wi-Fi off again. No "Connecting…", no "Scanning…", no prompts.
+- If home Wi-Fi isn't there, it gives up after 60 s and retries later (5, 10, 20 min, then every
+  30 min). Nothing is shown.
+- If Wi-Fi is already on (you turned it on), it just syncs and leaves Wi-Fi alone.
+- BookOrbit home page with Wi-Fi off: lists you've opened before open from the device (with
+  BookOrbit's own "offline" band). "On device" always opens. A list never seen before shows
+  "Not saved on this device. Tap to connect." and tapping that connects as usual.
+- Plugin menu (Tools > BookOrbit Enhancer): Background sync on/off, interval, Sync now, last
+  result.
+
+## How (all in our plugin, BookOrbit and KOReader unmodified)
+
+### `enhancer_sync_policy.lua` (pure Lua, busted tests)
+`decide(state)` → `{ action = "wait" | "sync" | "connect_and_sync", delay, reason }`.
+Inputs: now, enabled, logged in, connected, in flight, asleep, battery %, charging,
+last attempt, last success, consecutive failures, interval. Rules:
+- Off, logged out, asleep or already in flight → wait.
+- Battery below 15 % and not charging → wait (don't drain).
+- Not due yet (last attempt + delay > now) → wait for the rest.
+- Due: connected → `sync`; otherwise → `connect_and_sync`.
+- Delay after a failure: 5, 10, 20 min, then the interval. After a success: the interval.
+
+### `enhancer_wifisync.lua` (glue)
+- **Quiet radio:** on Kobo (`Device:hasWifiRestore()`) use the path KOReader uses on resume:
+  `NetworkMgr:restoreWifiAsync()` + `scheduleConnectivityCheck(cb)`. It shows nothing and
+  broadcasts `NetworkConnected`. `turnOnWifi` is *not* used: on Kobo it goes through
+  `reconnectOrShowNetworkMenu`, which always shows "Scanning…" / "Connected to …".
+  That path sets `wifi_was_on`; we save and restore it.
+  Emulator: flips the fake Wi-Fi flag with `turnOnWifi`. Other devices: background sync is
+  unavailable (no quiet path).
+- **Own timeout** of 60 s: the connectivity check never calls back on failure.
+- **Sync:** once connected, call BookOrbit's own jobs:
+  `requestLifecycleOutboxDrain("enhancer", false)`, `requestSweep(false, "enhancer", { quiet = true, on_done })`,
+  and a progress push if a book is open. These are non-interactive; `requestSweep` is only
+  called while connected because it prompts otherwise.
+- **Finish:** wait until BookOrbit's sync coordinator is idle (cap 5 min), then
+  `NetworkMgr:disableWifi()` only if we turned Wi-Fi on, and put `wifi_was_on` back. Idle for
+  4 s counts as done even without our sweep's `on_done`: BookOrbit drops our sweep when a
+  higher-priority one is already queued. Known limit: if you start using Wi-Fi yourself during a
+  cycle (under a minute), it goes off with it.
+- **Timers** live at module level (the plugin instance is rebuilt on every file manager ↔
+  reader switch). Cancelled on suspend; on resume we re-decide from wall-clock time.
+
+### `enhancer_bookorbit_hooks.lua` + `enhancer_bookstore.lua` (offline home page)
+Installed once per process on `BookOrbitCatalog` (mixins are copied onto that class, so one wrap
+covers every caller). Each wrap checks its target exists and runs under pcall.
+- **`fetch`**: offline (`not NetworkMgr:isConnected()`) returns `nil, "offline"` without
+  touching the network. `listSavedPage` accepts that, so the saved page shows. (Also makes
+  the emulator's fake Wi-Fi-off behave like real offline.)
+- **`runConnected`**: offline *and* inside a read path (`loadBooks`, `loadSection`,
+  `loadShelves`, `loadDashboardRoot`, `refreshCurrent`, `loadAdjacentPageBook`) → run the job
+  directly instead of prompting. Downloads, bulk download, search, read status and rating keep
+  the prompt: those need the server.
+- **`showRetry`/`errorText`**: an `"offline"` error reads "Not saved on this device. Tap to
+  connect."; its retry connects for real (one-shot flag that skips the bypass).
+- **`fetchBookPage`** for the On device list (`on_device_filter`), offline: answers locally,
+  one page at a time at the list's own page size (`enhancer_paging.lua`). Ids from BookOrbit's
+  on-device map, book data from our own store (`<data>/cache/enhancer/books.lua`, filled from
+  list pages, the dashboard and book details as BookOrbit saves them; written at most every
+  30 s and on sleep), else title from the file's KOReader metadata or name, cover from
+  BookOrbit's cover cache. Online it's unchanged.
+- **`listEnsureCapabilities`** + **`Capabilities.remember`**: BookOrbit learns the server's
+  capabilities once per session, in memory, and they change the list request. After a restart
+  offline every saved page missed. We save the last answer and reuse it offline.
+- **`loadBookDetail`** / **`showBookActionSheetForEntry`**: offline with no saved details, a
+  book on the device opens directly; any other shows "Tap to connect" instead of a prompt.
+- **`requestAnnotationExchange`** (BookOrbit plugin class): skipped offline unless it's the
+  manual diagnostics retry. See the audit.
+
+## Required settings (check on the Kobo)
+| Setting | Value | Why |
+| --- | --- | --- |
+| BookOrbit › Auto sync | on | Captures progress when a book closes or the Kobo sleeps |
+| BookOrbit › Skip sync when offline | on | Its automatic pulls/matches otherwise prompt for Wi-Fi |
+| KOReader › Network › Action when Wi-Fi is off | Turn on | BookOrbit turns Auto sync off on Kobo without it |
+
+The last one means a tap that truly needs the server connects without asking (stock-Kobo
+behaviour) instead of a yes/no prompt.
+
+
+## Audit: BookOrbit paths that can prompt without a tap (v3.6.0)
+- `onReaderReady` → open-book match / annotation sync: guarded by `shouldSkipAutoSyncOffline`.
+- `_onResume` → progress pull with `ensure_networking`: guarded.
+- `requestAnnotationExchange` (`main.lua:756`) calls `willRerunWhenConnected` unguarded. Its
+  caller, the open-book annotation scheduler, fires after a delay, by which time Wi-Fi may be
+  off (our cycle turns it off). With "Turn on" that shows "Connecting to Wi-Fi…". We wrap it.
+- Annotation retry: guarded. Periodic push and outbox drains: never prompt (`ensure_networking=false` / non-interactive).
+- `requestSweep`: always `willRerunWhenConnected`; only safe to call when connected (we do).
+- `requestProgressPull(true, …)` after a successful open-book match: only runs after a match,
+  which needed a connection.
+So with "Skip sync when offline" on, plus our wrap, nothing automatic prompts.
+
+## Can only be checked on the Kobo
+- `restoreWifiAsync` really is silent, and how long it takes to connect.
+- Wi-Fi is really off after each cycle; battery drain over a day.
+- Sleep/wake mid-cycle leaves nothing half-done.
+
+Module files are prefixed `enhancer_`: every plugin folder is on `package.path`, so a bare
+name like `wifisync` could load another plugin's file.
+
+## Emulator results (2026-11-10)
+- Wi-Fi already on: cycle runs the sweep, leaves Wi-Fi alone.
+- Wi-Fi off: cycle turns the fake Wi-Fi on, sweeps, turns it off, nothing on screen.
+- Offline: Library shows its saved page; On device builds locally (also with an empty store:
+  cover from BookOrbit's cache, title from the file name); Series (never saved) shows
+  "Not saved on this device. Tap to connect." and Retry asks for Wi-Fi as normal.
+- With the three required settings: opened the on-device book offline (no prompt), read to
+  page 13 of 679, closed it. Next cycle: BookOrbit drained the close snapshot
+  (`book sync done … pageStats=2`), our sweep ran, Wi-Fi went off. Back online, the server's
+  home showed "Continue reading: Yumi… 2%".
+- Offline restart: Library still opens its saved page (needed the capabilities fix).
+- Offline tap on a book not on the device: BookOrbit's offline list says it's not on this
+  device; no prompt.
+- Not testable here: connect failure/timeout (the fake Wi-Fi always connects), real radio
+  quietness, sleep mid-cycle, and an On device list longer than one page (the emulator has one
+  book on the device; the slicing is unit-tested).
+- Seen once: right after closing the book, BookOrbit's home tile said "On device 0" until its
+  own on-device scan finished. BookOrbit behaviour, not ours.

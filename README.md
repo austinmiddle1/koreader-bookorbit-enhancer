@@ -4,7 +4,8 @@ A KOReader plugin plus a few userpatches that make a Kobo (Libra Colour) running
 feel like the stock Kobo experience, with [BookOrbit](https://github.com/bookorbit/bookorbit)
 as the home screen. KOReader and the BookOrbit plugin stay unmodified.
 
-**Status:** phase 0, the dev environment. The plugin doesn't do anything useful yet.
+**Status:** phase 1 (background Wi-Fi sync, offline home page) built and tested in the emulator;
+not yet tried on the Kobo.
 
 ## Planned for v1
 - Background Wi-Fi sync that never takes over the screen

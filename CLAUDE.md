@@ -11,13 +11,15 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - Quick-settings panel: brightness %, warmth, Wi-Fi, sync now.
 - Simplified in-book menu with an "Advanced" entry to KOReader's full menus.
 - BookOrbit home page works offline: no Wi-Fi prompts when the answer is on the device, and
-  "On device" always opens (spec: `docs/spec/offline-wifi-prompts.md`).
+  "On device" always opens.
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
 ## Layout
 - `plugins/bookorbit_enhancer.koplugin/` — our plugin. `patches/` — userpatches. `tests/` — busted specs.
 - `docs/spec/` — one-page spec per phase. Read the relevant one before starting work.
+  Phase 1 (current): `docs/spec/phase-1-wifi-sync-offline.md`.
+- Plugin modules are named `enhancer_*.lua` (all plugin dirs share `package.path`).
 - Reference source, READ-ONLY, never edit:
   - `../koreader/` — KOReader checkout (pinned: v2026.03, matches the Kobo). Key dirs: `frontend/ui/widget/`,
     `frontend/apps/filemanager/`, `frontend/apps/reader/modules/`, `frontend/ui/network/`, `plugins/`.
@@ -41,6 +43,7 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 - `scripts/tap.sh x y [tap|hold|double_tap|swipe DIR]` — gesture at screenshot pixel coords.
 - `scripts/emu-stop.sh` — stop the emulator.
 - `scripts/lint.sh [files]` — luacheck (Lua 5.1 build in ~/.luarocks) with KOReader's config.
+- `~/.luarocks/bin/busted tests/` — unit tests (pure-Lua modules only, run from the repo root).
 - TODO: `scripts/deploy.sh`, `scripts/pull-log.sh`.
 
 shot/tap go through `enhancer_devinput.lua` (enabled only by `BOE_DEV_INPUT`, set in emu.sh):
