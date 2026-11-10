@@ -37,8 +37,22 @@ function Enhancer:init()
     -- BookOrbit's instance may be created after ours.
     UIManager:nextTick(function()
         try("plugin hooks", function() require("enhancer_bookorbit_hooks").installPlugin(self.ui.bookorbit) end)
+        try("defaults", function() self:applyDefaults(false) end)
     end)
     self.ui.menu:registerToMainMenu(self)
+end
+
+-- Auto sync, Skip sync when offline and Wi-Fi "Turn on": applied once, then left to you.
+function Enhancer:applyDefaults(force)
+    local bo = self.ui and self.ui.bookorbit
+    if not bo or type(bo.settings) ~= "table" then return nil end
+    local changes = require("enhancer_defaults").apply(G_reader_settings, bo.settings, force)
+    if changes and #changes > 0 then
+        logger.info("[enhancer] defaults applied:", table.concat(changes, ", "))
+        -- BookOrbit registered its events before Auto sync was on.
+        if bo.registerEvents then try("registerEvents", bo.registerEvents, bo) end
+    end
+    return changes
 end
 
 function Enhancer:onSuspend()
@@ -102,6 +116,17 @@ function Enhancer:addToMainMenu(menu_items)
                     local msg = (d and d.action ~= "wait") and _("Syncing in the background.")
                         or T(_("Can't sync now (%1)."), d and d.reason or _("already running"))
                     UIManager:show(InfoMessage:new{ text = msg, timeout = 2 })
+                end,
+            },
+            {
+                text = _("Apply recommended settings"),
+                keep_menu_open = true,
+                callback = function()
+                    local changes = self:applyDefaults(true)
+                    local msg = not changes and _("BookOrbit isn't loaded.")
+                        or (#changes == 0 and _("Already set."))
+                        or T(_("Set: %1."), table.concat(changes, ", "))
+                    UIManager:show(InfoMessage:new{ text = msg, timeout = 3 })
                 end,
             },
             {

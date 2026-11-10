@@ -80,10 +80,19 @@ covers every caller). Each wrap checks its target exists and runs under pcall.
 | BookOrbit › Auto sync | on | Captures progress when a book closes or the Kobo sleeps |
 | BookOrbit › Skip sync when offline | on | Its automatic pulls/matches otherwise prompt for Wi-Fi |
 | KOReader › Network › Action when Wi-Fi is off | Turn on | BookOrbit turns Auto sync off on Kobo without it |
+| BookOrbit › Settings › Opening BookOrbit | Make BookOrbit Home | Opens BookOrbit at startup and again after closing a book |
 
 The last one means a tap that truly needs the server connects without asking (stock-Kobo
 behaviour) instead of a yes/no prompt.
 
+**Set automatically** (`enhancer_defaults.lua`): on the first start with BookOrbit loaded, the
+plugin sets all four, saves them, and records `defaults_version` in its own settings. It never
+sets them again, so turning one off later sticks. Each default records the version it arrived
+in, so adding one later doesn't reset the others. On that very first start the startup open
+doesn't happen yet (BookOrbit has already read the setting); it takes effect from the next
+start, and after closing a book straight away. Tools › BookOrbit Enhancer › *Apply
+recommended settings* sets them again on request. To roll out a changed default, bump
+`Defaults.VERSION`. This overrides an existing "Action when Wi-Fi is off" choice once.
 
 ## Audit: BookOrbit paths that can prompt without a tap (v3.6.0)
 - `onReaderReady` → open-book match / annotation sync: guarded by `shouldSkipAutoSyncOffline`.
@@ -106,6 +115,7 @@ Module files are prefixed `enhancer_`: every plugin folder is on `package.path`,
 name like `wifisync` could load another plugin's file.
 
 ## Emulator results (2026-11-10)
+- Defaults: from a clean settings file the plugin set the settings on first start; a setting turned off by hand stayed off after a restart; upgrading from v1 applied only the new Make-Home default.
 - Wi-Fi already on: cycle runs the sweep, leaves Wi-Fi alone.
 - Wi-Fi off: cycle turns the fake Wi-Fi on, sweeps, turns it off, nothing on screen.
 - Offline: Library shows its saved page; On device builds locally (also with an empty store:
