@@ -10,6 +10,8 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - Settings button on the BookOrbit page opening a simple settings screen.
 - Quick-settings panel: brightness %, warmth, Wi-Fi, sync now.
 - Simplified in-book menu with an "Advanced" entry to KOReader's full menus.
+- BookOrbit home page works offline: no Wi-Fi prompts when the answer is on the device, and
+  "On device" always opens (spec: `docs/spec/offline-wifi-prompts.md`).
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 

@@ -12,6 +12,7 @@ as the home screen. KOReader and the BookOrbit plugin stay unmodified.
 - A settings button on the BookOrbit page
 - A quick-settings panel: brightness, warmth, Wi-Fi, sync now
 - A simplified in-book menu, with an "Advanced" entry to KOReader's full menus
+- The BookOrbit home page works offline, without needless Wi-Fi prompts
 
 ## Development
 Expects these checkouts next to this repo:
