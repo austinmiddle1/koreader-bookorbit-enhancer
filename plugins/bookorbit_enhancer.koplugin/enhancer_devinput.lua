@@ -5,7 +5,8 @@ KOReader gestures. Only active when BOE_DEV_INPUT is set (emu.sh does this);
 never runs on the device.
 
 Command file: one command per line, e.g. "tap 100 260", "hold 100 260",
-"swipe 300 400 west" (direction: north/south/east/west), "shot /abs/path.png"
+"swipe 300 400 west" (direction: north/south/east/west), "text Some words" (types into the
+dialog on top), "shot /abs/path.png"
 (saves KOReader's framebuffer; window captures from XWayland can be stale).
 --]]
 local Event = require("ui/event")
@@ -23,6 +24,12 @@ local function dispatch(line)
     if shot_path then
         UIManager:forceRePaint()  -- flush pending paints first
         require("device").screen:shot(shot_path)
+        return
+    end
+    local text = line:match("^text%s+(.+)$")
+    if text then
+        local top = UIManager:getTopmostVisibleWidget()
+        if top and top.setInputText then top:setInputText(text) else logger.warn("[enhancer] devinput: no text box on top") end
         return
     end
     local cmd, x, y, dir = line:match("^(%a+)%s+(%d+)%s+(%d+)%s*(%a*)")

@@ -25,13 +25,15 @@ local function try(what, fn, ...)
 end
 
 function Enhancer:init()
+    -- Dev-only (needs BOE_DEV_INPUT, which only emu.sh sets): kept outside the kill
+    -- switch so the emulator can still be driven to test with the Enhancer off.
+    require("enhancer_devinput").start()
     if isDisabled() then
         logger.warn("[enhancer] disabled by enhancer.disabled")
         return
     end
     self.enabled = true
     logger.info("[enhancer] loaded")
-    require("enhancer_devinput").start()
     try("offline hooks", function() require("enhancer_bookorbit_hooks").install() end)
     try("wifisync attach", function() require("enhancer_wifisync").attach(self.ui) end)
     -- BookOrbit's instance may be created after ours.

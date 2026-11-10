@@ -12,6 +12,7 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - Simplified in-book menu with an "Advanced" entry to KOReader's full menus.
 - BookOrbit home page works offline: no Wi-Fi prompts when the answer is on the device, and
   "On device" always opens.
+- Modular home pages: add, delete, rename, reorder (spec: `docs/spec/home-pages.md`).
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
@@ -30,7 +31,8 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
   plugin or patches, not by copying files.
 - Every wrap checks the target still exists and is wrapped in pcall, so failure logs instead of crashing.
 - Prefix every log line with `[enhancer]`.
-- Honour the kill switch: `<data dir>/enhancer.disabled` turns everything off.
+- Honour the kill switch: `<data dir>/enhancer.disabled` turns everything off. The one exception is `enhancer_devinput.lua` (emulator-only, needs `BOE_DEV_INPUT`),
+  which stays on so the emulator can still be driven to test with the Enhancer off.
 - Lua is LuaJIT (5.1). Reuse KOReader widgets rather than drawing custom ones.
 
 ## Commands

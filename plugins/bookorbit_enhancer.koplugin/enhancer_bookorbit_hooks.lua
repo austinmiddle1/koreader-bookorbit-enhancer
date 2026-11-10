@@ -252,6 +252,8 @@ function Hooks.install()
     end
     Hooks.installed = true
     logger.info("[enhancer] hooks: installed on BookOrbitCatalog")
+    local ok_pages, err_pages = pcall(function() require("enhancer_board_pages").install(Catalog) end)
+    if not ok_pages then logger.err("[enhancer] hooks: home pages install failed:", err_pages) end
     return true
 end
 
