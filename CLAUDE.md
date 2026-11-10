@@ -1,0 +1,48 @@
+# KOReader BookOrbit Enhancer
+
+One KOReader plugin plus a few userpatches that make a Kobo Libra Colour feel like the
+stock Kobo experience, with BookOrbit as the home screen. KOReader and the BookOrbit
+plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
+
+## v1 scope
+- Background Wi-Fi sync: quiet retries at a set interval, never takes over the screen.
+- BookOrbit page as home, at startup and after closing a book.
+- Settings button on the BookOrbit page opening a simple settings screen.
+- Quick-settings panel: brightness %, warmth, Wi-Fi, sync now.
+- Simplified in-book menu with an "Advanced" entry to KOReader's full menus.
+
+Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
+
+## Layout
+- `plugins/bookorbit_enhancer.koplugin/` — our plugin. `patches/` — userpatches. `tests/` — busted specs.
+- `docs/spec/` — one-page spec per phase. Read the relevant one before starting work.
+- Reference source, READ-ONLY, never edit:
+  - `../koreader/` — KOReader checkout (pinned: v2026.03, matches the Kobo). Key dirs: `frontend/ui/widget/`,
+    `frontend/apps/filemanager/`, `frontend/apps/reader/modules/`, `frontend/ui/network/`, `plugins/`.
+  - `../bookorbit/koreader-plugin/bookorbit.koplugin/` — the BookOrbit plugin (pinned: v3.6.0, matches the server).
+
+## Hard rules
+- Never edit `../koreader` or `../bookorbit`. Change behaviour by wrapping functions from our
+  plugin or patches, not by copying files.
+- Every wrap checks the target still exists and is wrapped in pcall, so failure logs instead of crashing.
+- Prefix every log line with `[enhancer]`.
+- Honour the kill switch: `<data dir>/enhancer.disabled` turns everything off.
+- Lua is LuaJIT (5.1). Reuse KOReader widgets rather than drawing custom ones.
+
+## Commands
+- `scripts/emu.sh` — run the emulator in the foreground (data dir `.emu-home/`, log `logs/emu.log`).
+  `-b` skips the rebuild check. Default `EMU_SIZE=3q`: 3/4 of the Libra Colour, 225dpi; Hyprland's
+  1.6 scale makes it 947x1259 (1px short). `half` = exact 632x840 @150, `full` = exact 1264x1680 @300.
+- The emulator is signed in to BookOrbit as a test user; that login lives in `.emu-home/` (git-ignored).
+- `scripts/shot.sh [--restart] [--out F]` — save the emulator screen to `shots/latest.png`, then Read it.
+  `--restart` stops/relaunches the emulator in the background (needed after any Lua change).
+- `scripts/tap.sh x y [tap|hold|double_tap|swipe DIR]` — gesture at screenshot pixel coords.
+- `scripts/emu-stop.sh` — stop the emulator.
+- `scripts/lint.sh [files]` — luacheck (Lua 5.1 build in ~/.luarocks) with KOReader's config.
+- TODO: `scripts/deploy.sh`, `scripts/pull-log.sh`.
+
+shot/tap go through `enhancer_devinput.lua` (enabled only by `BOE_DEV_INPUT`, set in emu.sh):
+xdotool clicks don't reach XWayland apps on Hyprland, and window grabs come back stale.
+Known spots at 3q: top menu = tap 474 30; Tools tab = 297 45. (x2/3 for half, x4/3 for full.)
+
+After any UI change, run `scripts/shot.sh` and look at the screenshot before saying it's done.

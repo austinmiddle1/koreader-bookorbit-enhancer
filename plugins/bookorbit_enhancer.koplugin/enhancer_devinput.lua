@@ -1,0 +1,72 @@
+--[[--
+Dev-only input injection for the emulator. XWayland drops xdotool's synthetic
+clicks, so scripts/tap.sh writes commands to a file and we replay them as
+KOReader gestures. Only active when BOE_DEV_INPUT is set (emu.sh does this);
+never runs on the device.
+
+Command file: one command per line, e.g. "tap 100 260", "hold 100 260",
+"swipe 300 400 west" (direction: north/south/east/west), "shot /abs/path.png"
+(saves KOReader's framebuffer; window captures from XWayland can be stale).
+--]]
+local Event = require("ui/event")
+local Geom = require("ui/geometry")
+local UIManager = require("ui/uimanager")
+local logger = require("logger")
+local time = require("ui/time")
+
+local DevInput = { started = false }
+
+local POLL_S = 0.2
+
+local function dispatch(line)
+    local shot_path = line:match("^shot%s+(%S+)")
+    if shot_path then
+        UIManager:forceRePaint()  -- flush pending paints first
+        require("device").screen:shot(shot_path)
+        return
+    end
+    local cmd, x, y, dir = line:match("^(%a+)%s+(%d+)%s+(%d+)%s*(%a*)")
+    if not cmd then
+        logger.warn("[enhancer] devinput: bad command:", line)
+        return
+    end
+    local pos = Geom:new{ x = tonumber(x), y = tonumber(y), w = 0, h = 0 }
+    local ges = { ges = cmd, pos = pos, time = time.now() }
+    if cmd == "swipe" then
+        ges.direction = dir ~= "" and dir or "west"
+        ges.distance = 200
+        ges.multiswipe_directions = ges.direction
+    elseif cmd ~= "tap" and cmd ~= "hold" and cmd ~= "double_tap" then
+        logger.warn("[enhancer] devinput: unknown gesture:", cmd)
+        return
+    end
+    logger.info("[enhancer] devinput:", cmd, x, y, dir)
+    UIManager:sendEvent(Event:new("Gesture", ges))
+    if cmd == "hold" then
+        UIManager:sendEvent(Event:new("Gesture", { ges = "hold_release", pos = pos, time = time.now() }))
+    end
+end
+
+function DevInput.poll(path)
+    local f = io.open(path, "r")
+    if f then
+        local content = f:read("*a")
+        f:close()
+        os.remove(path)
+        for line in content:gmatch("[^\n]+") do
+            local ok, err = pcall(dispatch, line)
+            if not ok then logger.err("[enhancer] devinput error:", err) end
+        end
+    end
+    UIManager:scheduleIn(POLL_S, DevInput.poll, path)
+end
+
+function DevInput.start()
+    local path = os.getenv("BOE_DEV_INPUT")
+    if DevInput.started or not path or path == "" then return end
+    DevInput.started = true  -- module is require()d, so this survives FM <-> Reader switches
+    logger.info("[enhancer] devinput: watching", path)
+    UIManager:scheduleIn(POLL_S, DevInput.poll, path)
+end
+
+return DevInput

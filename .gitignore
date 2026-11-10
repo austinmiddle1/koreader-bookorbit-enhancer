@@ -1,0 +1,7 @@
+# emulator data dir (KO_HOME): settings, history, symlinks
+.emu-home/
+logs/
+shots/*.png
+# credentials and anything from your BookOrbit server
+local.env
+*.zip
