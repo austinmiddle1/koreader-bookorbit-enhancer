@@ -171,7 +171,8 @@ function Dev.sync(force)
     if not c then return logger.warn("[enhancer] catalog dev: BookOrbit isn't loaded") end
     Trapper:wrap(function()
         local started = os.time()
-        local result = require("enhancer_catalog_sync").run(c, { force = force ~= false })
+        local result = require("enhancer_catalog_sync").run(c, { force = force ~= false,
+            account = tostring(c.server_url) .. "|" .. tostring(c.username) })
         logger.info("[enhancer] catalog sync:", rapidjson.encode(result), "in", os.time() - started, "s")
     end)
 end

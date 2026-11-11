@@ -32,6 +32,13 @@ function Catalog.syncedAt()
     return r and tonumber(r:meta("walked_at")) or nil
 end
 
+--- True if the catalog was copied from this server and user (account = "server|user"). A catalog
+--- from another account must never answer, even offline.
+function Catalog.belongsTo(account)
+    local r = reader()
+    return r ~= nil and account ~= nil and r:meta("account") == account
+end
+
 --- Meta value of the catalog (strings), or nil.
 function Catalog.meta(key)
     local r = reader()

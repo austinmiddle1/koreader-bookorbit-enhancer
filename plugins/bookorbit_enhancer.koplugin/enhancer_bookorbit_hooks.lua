@@ -90,9 +90,10 @@ local function sectionQuery(self, text)
 end
 
 -- The local catalog's answer to a section request (Series, Authors, shelves, search), or nil.
-local function catalogSection(query)
+local function catalogSection(self, query)
     local ok, answer = pcall(function()
         local LocalCatalog = require("enhancer_catalog")
+        if not LocalCatalog.belongsTo(accountOf(self)) then return nil end
         local params = {}
         for k, v in pairs(query) do
             if k:sub(1, 1) ~= "_" then params[k] = v end
@@ -199,7 +200,7 @@ local function install(Catalog)
         return function(self, text, fn, opts)
             local query = self._enh_req and sectionQuery(self, text) or nil
             if offline() then
-                local local_body = query and catalogSection(query)
+                local local_body = query and catalogSection(self, query)
                 if local_body then
                     logger.info("[enhancer] hooks: offline, answered from the local catalog:", query._section or "books")
                     return local_body
@@ -218,6 +219,15 @@ local function install(Catalog)
             end
             local body, err, errbody = orig(self, text, fn, opts)
             if query and not query._search and type(body) == "table" and not err then saveSection(self, query, body) end
+            -- Wi-Fi up but the server unreachable (a captive portal, the server down): the same
+            -- answer as offline. A status code means the server did answer, which must show.
+            if query and not body and err and err ~= "cancelled" and type(err) ~= "number" then
+                local local_body = catalogSection(self, query)
+                if local_body then
+                    logger.info("[enhancer] hooks: server unreachable, answered from the local catalog:", query._section or "books")
+                    return local_body
+                end
+            end
             return body, err, errbody
         end
     end)
@@ -254,7 +264,11 @@ local function install(Catalog)
     wrap(Catalog, "listSavedPage", function(orig)
         return function(self, query, err)
             if type(err) ~= "number" then
-                local ok, body = pcall(function() return require("enhancer_catalog").answerBooks(query) end)
+                local ok, body = pcall(function()
+                    local LocalCatalog = require("enhancer_catalog")
+                    if not LocalCatalog.belongsTo(accountOf(self)) then return nil end
+                    return LocalCatalog.answerBooks(query)
+                end)
                 if ok and body then
                     local synced = require("enhancer_catalog").syncedAt() or os.time()
                     logger.info("[enhancer] hooks: book list answered from the local catalog")
@@ -313,16 +327,22 @@ local function install(Catalog)
         end)
         wrap(Catalog, "listEnsureCapabilities", function(orig)
             return guarded("listEnsureCapabilities", orig, function(self)
-                if offline() and not Capabilities.cached(self.client) then
-                    local s = G_reader_settings:readSetting("bookorbit_enhancer") or {}
-                    local saved = s.capabilities and s.capabilities[capsKey(self.client)]
-                    if saved then
-                        logger.info("[enhancer] hooks: offline, reusing the saved server capabilities")
-                        Capabilities.remember(self.client, saved)
-                        return
-                    end
+                if Capabilities.cached(self.client) then return end
+                local s = G_reader_settings:readSetting("bookorbit_enhancer") or {}
+                local saved = s.capabilities and s.capabilities[capsKey(self.client)]
+                -- Offline there is nothing to ask; with Wi-Fi up but the server unreachable the ask
+                -- fails and leaves them unknown. Either way the last answer keeps the requests (and
+                -- so the local catalog's answers) the same shape.
+                if offline() and saved then
+                    logger.info("[enhancer] hooks: offline, reusing the saved server capabilities")
+                    Capabilities.remember(self.client, saved)
+                    return
                 end
-                return orig(self)
+                orig(self)
+                if saved and not Capabilities.cached(self.client) then
+                    logger.info("[enhancer] hooks: server unreachable, reusing the saved server capabilities")
+                    Capabilities.remember(self.client, saved)
+                end
             end)
         end)
     end

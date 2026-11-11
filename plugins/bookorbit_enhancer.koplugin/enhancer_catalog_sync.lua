@@ -116,10 +116,11 @@ local function refreshProgress(client, alive)
     return n
 end
 
---- Brings the catalog up to date. opts: alive() (is the sync still going), force (walk even if nothing
---- seems to have changed), progress(). Returns { walked =, books =, progress =, error = }.
+--- Brings the catalog up to date. opts: account ("server|user", required: the catalog answers only for
+--- it), alive() (is the sync still going), force (walk even if nothing seems to have changed), progress(). Returns { walked =, books =, progress =, error = }.
 function Sync.run(client, opts)
     opts = opts or {}
+    assert(opts.account, "catalog sync needs the account")
     local alive = opts.alive or function() return true end
     local result = {}
 
@@ -131,7 +132,7 @@ function Sync.run(client, opts)
     local total = tonumber(probe.total) or 0
     local top = probe.items and probe.items[1] and probe.items[1].updatedAt or ""
 
-    local unchanged = Catalog.available() and Catalog.meta("total") == tostring(total) and Catalog.meta("top_updated_at") == top
+    local unchanged = Catalog.belongsTo(opts.account) and Catalog.meta("total") == tostring(total) and Catalog.meta("top_updated_at") == top
         and (os.time() - (Catalog.syncedAt() or 0)) < RELOOK_AFTER
     if unchanged and not opts.force then
         result.progress = refreshProgress(client, alive)
@@ -164,7 +165,7 @@ function Sync.run(client, opts)
         return result
     end
     Catalog.close()
-    local swapped, swap_err = writer:finish({ total = total, top_updated_at = top, walked_at = os.time() })
+    local swapped, swap_err = writer:finish({ total = total, top_updated_at = top, walked_at = os.time(), account = opts.account })
     if not swapped then
         result.error = tostring(swap_err)
         return result

@@ -31,13 +31,35 @@ local function dispatch(line)
         require("enhancer_catalog_dev").run(verb)
         return
     end
+    local cycle = line:match("^cycle%s*(%a*)")
+    if cycle then
+        -- Emulator only: run the background sync now ("cycle") or "Download everything" ("cycle all").
+        local d = require("enhancer_wifisync").syncNow(cycle == "all")
+        logger.info("[enhancer] devinput: sync cycle", cycle, d and d.action or d, d and d.reason or "")
+        return
+    end
+    local server = line:match("^server%s+(%a+)")
+    if server then
+        -- Emulator only: the open catalog's client fails every request the way an unreachable server
+        -- does ("server dead"), and works again ("server live"). Instance fields shadow the class's methods.
+        local bo = require("enhancer_wifisync").ui and require("enhancer_wifisync").ui.bookorbit
+        local client = bo and bo.catalog_browser and bo.catalog_browser.client
+        if client then
+            for _i, name in ipairs({ "catalogBooks", "catalogSection", "getPluginVersion", "getDashboard" }) do
+                client[name] = server == "dead" and function() return nil, "connection refused" end or nil
+            end
+        end
+        logger.info("[enhancer] devinput: server", server, client and "" or "(no open catalog)")
+        return
+    end
     local net = line:match("^net%s+(%a+)")
     if net then
-        -- Emulator only: pretend Wi-Fi is off ("net off") or back to the real state ("net on").
+        -- Emulator only: pretend Wi-Fi is off ("net off"), on ("net force") or back to the real state ("net on").
         local NetworkMgr = require("ui/network/manager")
-        if net == "off" then
+        if net == "off" or net == "force" then
             DevInput.real_is_connected = DevInput.real_is_connected or NetworkMgr.isConnected
-            NetworkMgr.isConnected = function() return false end
+            local answer = net == "force"
+            NetworkMgr.isConnected = function() return answer end
         elseif DevInput.real_is_connected then
             NetworkMgr.isConnected = DevInput.real_is_connected
         end
