@@ -458,7 +458,7 @@ end
 -- willRerunWhenConnected unguarded: that prompts, or with "Turn on" shows
 -- "Connecting to Wi-Fi...". Offline, skip it unless the user asked.
 function Hooks.installPlugin(instance)
-    if Hooks.plugin_installed or type(instance) ~= "table" then return end
+    if type(instance) ~= "table" or Hooks.plugin_installed then return end
     local class = getmetatable(instance)
     class = class and class.__index
     if type(class) ~= "table" then return end

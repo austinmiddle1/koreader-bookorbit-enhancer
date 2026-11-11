@@ -85,6 +85,34 @@ function Hooks.install()
         end)
     end
 
+    -- In a book, the bookshelf button in KOReader's menu bar goes back to BookOrbit instead of opening the
+    -- "This book" sheet (which stays under the panel's more button). BookOrbit's tab is a plain table in the
+    -- built tab list, found by its icon, so its callback is swapped after each build of the list.
+    wrap(ReaderMenu, "setUpdateItemTable", function(orig)
+        return function(self, ...)
+            local results = { orig(self, ...) }
+            pcall(function()
+                local bo = self.ui and self.ui.bookorbit
+                local icon = bo and bo.menuBarIconName and bo:menuBarIconName()
+                if not icon or disabledByFile() then return end
+                for _i, tab in ipairs(self.tab_item_table or {}) do
+                    if tab.icon == icon and not tab._enh_shelf then
+                        tab._enh_shelf = true
+                        local stock = tab.callback
+                        tab.callback = function(...)
+                            if bo:isLoggedIn() and self.ui.document then
+                                require("enhancer_reader_panel").goLibrary(self.ui)
+                                return
+                            end
+                            if stock then return stock(...) end
+                        end
+                    end
+                end
+            end)
+            return unpack(results, 1, table.maxn(results))
+        end
+    end)
+
     Panel.stock.menu = function(ui)
         Hooks.bypass = true
         local ok, err = pcall(function() ui.menu:onShowMenu() end)

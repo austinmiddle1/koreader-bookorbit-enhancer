@@ -30,7 +30,13 @@ local function state(ui)
     local total = try(function() return doc:getPageCount() end)
     local chapter = page and ui.toc and try(function() return ui.toc:getTocTitleByPage(page) end) or nil
     local fraction = (page and total and total > 0) and math.min(1, math.max(0, page / total)) or 0
-    return { title = title, page = page, total = total, chapter = chapter, fraction = fraction }
+    -- Time left at the reader's own pace (the statistics plugin's average seconds per page).
+    local seconds_left
+    local avg = ui.statistics and tonumber(ui.statistics.avg_time)
+    if avg and avg > 0 and page and total then seconds_left = math.max(0, total - page) * avg end
+    local bookmarked = page and ui.bookmark and try(function() return ui.bookmark:isPageBookmarked(page) end) or false
+    return { title = title, page = page, total = total, chapter = chapter, fraction = fraction,
+        seconds_left = seconds_left, bookmarked = bookmarked }
 end
 
 local function configurable(ui)
@@ -59,6 +65,31 @@ local function nextFontSize(ui, direction)
     end
     index = (index or 1) + direction
     return sizes[index]
+end
+
+local FONTS_PER_PAGE = 4
+
+local function fontFaces()
+    local ok, faces = pcall(function()
+        local cre = require("document/credocument"):engineInit()
+        return cre.getFontFaces()
+    end)
+    if not ok or type(faces) ~= "table" then return {} end
+    local list = {}
+    for _i, face in ipairs(faces) do list[#list + 1] = face end
+    table.sort(list, function(a, b) return a:lower() < b:lower() end)
+    return list
+end
+
+local function currentFont(ui)
+    return (ui.font and ui.font.font_face) or configurable(ui).font_face
+end
+
+local function timeLeftText(seconds)
+    local minutes = math.floor(seconds / 60 + 0.5)
+    if minutes < 1 then return _("less than a minute left") end
+    if minutes < 60 then return T(_("%1 min left"), minutes) end
+    return T(_("%1 h %2 min left"), math.floor(minutes / 60), minutes % 60)
 end
 
 local function lineSpacings()
@@ -122,57 +153,80 @@ local function build(page, sw, sh)
         hstack({ w = aa_w, h = aa_h }, { flex(0), text("Aa", { s = 17, b = true, col = page.view == "aa" and INK.white or INK.black }), flex(0) })),
         { kind = "aa" })
     local more = MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 })
-    local right_w = sun:getSize().w + aa_w + more:getSize().w + px(16)
+    local search = MenuUI.iconButton("search", { kind = "search" }, { size = 22 })
+    local mark = MenuUI.iconButton(st.bookmarked and "bookmark-check" or "bookmark", { kind = "bookmark" }, { size = 22 })
+    local right_w = search:getSize().w + mark:getSize().w + sun:getSize().w + aa_w + more:getSize().w + px(16)
     local title_w = sw - mx - back:getSize().w - right_w - mx
     local title = vstack({ w = title_w }, {
         text(st.title or "", { s = 16, b = true, w = title_w, data = true }),
         st.chapter and st.chapter ~= "" and text(st.chapter, { s = 12, col = INK.g4, w = title_w, data = true }) or false,
     })
     local top = hstack({ w = sw, h = top_h }, {
-        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), sun, space(px(8), 1), aa, space(px(8), 1), more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
+        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, mark, sun, space(px(8), 1), aa, space(px(8), 1), more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
     })
     band(0, top_h, top, false)
 
     -- ---- the bottom: the bar, or a sheet
     local bottom_y
-    if page.view == "aa" or page.view == "more" or page.view == "light" then
+    if page.view == "aa" or page.view == "more" or page.view == "light" or page.view == "fonts" then
         local iw = sw - 2 * mx
         local rows = {}
-        if page.view == "light" then
+        if page.view == "fonts" then
+            local back_b = MenuUI.iconButton("chevron-left", { kind = "view", view = "aa" }, { size = 22, sw = 2.25 })
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { back_b, text(_("Font"), { s = 18, b = true }), flex(0) })
+        elseif page.view == "light" then
             -- Brightness and warmth, one line each, no title.
             for _i, row in ipairs(require("enhancer_light").rows(iw)) do rows[#rows + 1] = row end
-        else
-            local title_text = page.view == "aa" and _("Reading") or _("More")
+        elseif page.view == "more" then
             local close = MenuUI.iconButton("x", { kind = "view", view = false })
-            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { text(title_text, { s = 18, b = true }), flex(0), close })
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { text(_("More"), { s = 18, b = true }), flex(0), close })
         end
-        if page.view == "aa" then
+        if page.view == "fonts" then
+            local faces = fontFaces()
+            local pages = math.max(1, math.ceil(#faces / FONTS_PER_PAGE))
+            page.font_page = math.max(1, math.min(page.font_page or 1, pages))
+            local current = currentFont(ui)
+            for index = (page.font_page - 1) * FONTS_PER_PAGE + 1, math.min(#faces, page.font_page * FONTS_PER_PAGE) do
+                rows[#rows + 1] = MenuUI.row(iw, { label = faces[index], radio = faces[index] == current, h = 44,
+                    action = { kind = "font", face = faces[index] } })
+            end
+            if pages > 1 then
+                rows[#rows + 1] = hstack({ w = iw, h = px(40) }, {
+                    flex(0), MenuUI.iconButton("chevron-left", { kind = "fonts_page", delta = -1 }, { size = 20 }),
+                    text(T(_("%1 / %2"), page.font_page, pages), { s = 15, b = true }),
+                    MenuUI.iconButton("chevron-right", { kind = "fonts_page", delta = 1 }, { size = 20 }), flex(0),
+                })
+            end
+        elseif page.view == "aa" then
             local size = configurable(ui).font_size or defaults("DCREREADER_CONFIG_DEFAULT_FONT_SIZE") or 22
             local smaller, bigger = nextFontSize(ui, -1), nextFontSize(ui, 1)
-            rows[#rows + 1] = hstack({ w = iw, h = px(56) }, {
-                text(_("Text size"), { s = 16 }), flex(0),
+            local label_w = px(120)
+            -- One line each: the label, then its control.
+            rows[#rows + 1] = hstack({ w = iw, h = px(52) }, {
+                text(_("Text size"), { s = 16, w = label_w }), flex(0),
                 MenuUI.stepper(size, nil, smaller and { kind = "size", value = smaller } or nil, bigger and { kind = "size", value = bigger } or nil),
             })
-            local spacing = {}
+            local spacing, edge = {}, {}
             for _i, c in ipairs(lineSpacings()) do spacing[#spacing + 1] = c.label end
-            rows[#rows + 1] = vstack({ w = iw }, {
-                text(_("Line spacing"), { s = 16, w = iw }), space(nil, px(6)),
-                MenuUI.segmented(iw, spacing, selectedSpacing(ui), function(index) return { kind = "spacing", index = index } end),
-            })
-            local edge = {}
             for _i, c in ipairs(margins()) do edge[#edge + 1] = c.label end
-            rows[#rows + 1] = vstack({ w = iw }, {
-                text(_("Margins"), { s = 16, w = iw }), space(nil, px(6)),
-                MenuUI.segmented(iw, edge, selectedMargins(ui), function(index) return { kind = "margins", index = index } end),
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, {
+                text(_("Spacing"), { s = 16, w = label_w }),
+                MenuUI.segmented(iw - label_w, spacing, selectedSpacing(ui), function(index) return { kind = "spacing", index = index } end),
             })
-            rows[#rows + 1] = MenuUI.row(iw, { label = _("All reading settings"), chevron = true, action = { kind = "stock_config" } })
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, {
+                text(_("Margins"), { s = 16, w = label_w }),
+                MenuUI.segmented(iw - label_w, edge, selectedMargins(ui), function(index) return { kind = "margins", index = index } end),
+            })
+            rows[#rows + 1] = MenuUI.row(iw, { label = _("Font"), value = currentFont(ui), chevron = true, h = 48, action = { kind = "view", view = "fonts" } })
+            rows[#rows + 1] = MenuUI.row(iw, { label = _("All reading settings"), chevron = true, h = 44, action = { kind = "stock_config" } })
         elseif page.view == "more" then
+            rows[#rows + 1] = MenuUI.row(iw, { icon = "book-open", label = _("This book in BookOrbit"), sub = _("Sync status and reading position"), chevron = true, action = { kind = "this_book" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "list", label = _("All KOReader menus"), sub = _("Navigation, tools, search, settings"), chevron = true, action = { kind = "stock_menu" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "sliders-horizontal", label = _("All reading settings"), sub = _("The full font, layout and display panel"), chevron = true, action = { kind = "stock_config" } })
         end
         local items = {}
         for _i, row in ipairs(rows) do
-            if #items > 0 then items[#items + 1] = space(nil, px(page.view == "light" and 4 or 10)) end
+            if #items > 0 then items[#items + 1] = space(nil, px(page.view == "more" and 10 or 3)) end
             items[#items + 1] = row
         end
         local body = vstack({ w = iw }, items)
@@ -206,6 +260,7 @@ local function build(page, sw, sh)
         local bar = BoardUI.overlay(track_w, track_row_h, layers_bar)
         local info = st.page and st.total
             and T(_("Page %1 of %2 · %3%"), st.page, st.total, math.floor(st.fraction * 100 + 0.5)) or ""
+        if info ~= "" and st.seconds_left then info = info .. " · " .. timeLeftText(st.seconds_left) end
         local column = vstack({ w = sw, pad = { px(8), 0, 0, 0 } }, {
             hstack({ w = sw, h = track_row_h }, { space(math.max(1, mx - MenuUI.tapInset(22)), 1), prev_b, bar, next_b }),
             space(nil, px(4)),
@@ -242,6 +297,17 @@ local function class()
     return ReaderPanel
 end
 
+--- Closes the book and goes back to BookOrbit (home, when it is set as home, as it is after any book).
+function Panel.goLibrary(ui)
+    pcall(function() ui.menu:onCloseReaderMenu() end)
+    pcall(function() ui:handleEvent(Event:new("CloseConfigMenu")) end)
+    UIManager:nextTick(function()
+        local file = ui.document and ui.document.file
+        ui:onClose()
+        ui:showFileManager(file)
+    end)
+end
+
 function Panel.isOpen() return Panel.current ~= nil and not Panel.current.closed end
 
 -- Hooks give these: opening the stock menus again, without coming back here.
@@ -272,6 +338,18 @@ local function onAction(page, action)
     elseif kind == "margins" then
         apply(ui, "h_page_margins", "SetPageHorizMargins", margins()[action.index].value)
         page:refresh()
+    elseif kind == "font" then
+        ui:handleEvent(Event:new("SetFont", action.face))
+        page:refresh()
+    elseif kind == "fonts_page" then
+        page.font_page = (page.font_page or 1) + action.delta
+        page:refresh()
+    elseif kind == "bookmark" then
+        ui:handleEvent(Event:new("ToggleBookmark"))
+        page:refresh()
+    elseif kind == "search" then
+        page:close()
+        UIManager:nextTick(function() ui:handleEvent(Event:new("ShowFulltextSearchInput")) end)
     elseif kind == "seek" then
         local state_now = state(ui)
         if state_now.total then
@@ -283,10 +361,12 @@ local function onAction(page, action)
         page:refresh()
     elseif kind == "library" then
         page:close()
+        Panel.goLibrary(ui)
+    elseif kind == "this_book" then
+        page:close()
         UIManager:nextTick(function()
-            local file = ui.document and ui.document.file
-            ui:onClose()
-            ui:showFileManager(file)
+            local bo = ui.bookorbit
+            if bo and bo.openBookSheet then bo:openBookSheet() end
         end)
     elseif kind == "stock_menu" or kind == "stock_config" then
         page:close()
