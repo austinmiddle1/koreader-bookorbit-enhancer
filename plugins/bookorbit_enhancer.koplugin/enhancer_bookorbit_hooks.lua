@@ -302,6 +302,24 @@ local function install(Catalog)
         end
     end)
 
+    -- Coming back to Home from a book, BookOrbit can build the board's data while its on-device lookup is
+    -- still empty (it has been marked filled, but holds nothing), so the Continue reading button turns into a
+    -- greyed download button and On device says "0 books here" until something else redraws. When a book is
+    -- reported as not on the device and the lookup is empty, the lookup is filled from BookOrbit's own saved
+    -- state (the same call refreshOnDevice makes) and asked again.
+    wrap(Catalog, "isOnDevice", function(orig)
+        return guarded("isOnDevice", orig, function(self, book, ...)
+            local on = orig(self, book, ...)
+            if on or not (book and book.id) or next(self.on_device or {}) ~= nil then return on end
+            local State = require("bookorbit_state_manager")
+            local ok, maps = pcall(State.onDeviceMaps)
+            if not (ok and type(maps) == "table" and type(maps.byBookId) == "table" and next(maps.byBookId) ~= nil) then return on end
+            self.on_device, self.on_device_files, self.on_device_generation = maps.byBookId, maps.byFileId, maps.generation
+            logger.info("[enhancer] hooks: on-device lookup was empty, refilled with", "books")
+            return orig(self, book, ...)
+        end)
+    end)
+
     wrap(Catalog, "errorText", function(orig)
         return function(self, err)
             if err == OFFLINE then return _("Not saved on this device. Tap to connect.") end

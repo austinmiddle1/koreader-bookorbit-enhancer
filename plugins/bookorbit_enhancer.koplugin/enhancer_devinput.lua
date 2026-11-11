@@ -52,6 +52,21 @@ local function dispatch(line)
         logger.info("[enhancer] devinput: server", server, client and "" or "(no open catalog)")
         return
     end
+    if line:match("^ondevice") then
+        -- Emulator only: what BookOrbit's on-device maps look like right now.
+        local bo = require("enhancer_wifisync").ui and require("enhancer_wifisync").ui.bookorbit
+        local c = bo and bo.catalog_browser
+        local SM = require("bookorbit_state_manager")
+        local n = 0
+        for _k in pairs(c and c.on_device or {}) do n = n + 1 end
+        local keys = {}
+        for k, v in pairs(c and c.on_device or {}) do keys[#keys + 1] = type(k) .. ":" .. tostring(k) .. "=" .. type(v) end
+        logger.info("[enhancer] ondevice: keys", table.concat(keys, ","), "path116", c and tostring(c:onDeviceBookPath({ id = 116 })))
+        logger.info("[enhancer] ondevice: catalog", c and "yes" or "no", "on_device entries", n, "hasMaps", SM.hasOnDeviceMaps(),
+            "generation", SM.generation(), "catalog gen", c and c.on_device_generation, "hydrating", c and c.on_device_hydrating,
+            "failures", c and c.on_device_hydration_failures, "closed", c and c.catalog_closed)
+        return
+    end
     local net = line:match("^net%s+(%a+)")
     if net then
         -- Emulator only: pretend Wi-Fi is off ("net off"), on ("net force") or back to the real state ("net on").

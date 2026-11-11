@@ -32,3 +32,12 @@ Recommendation: 1 + 2, as part of phase 1. Option 1 first, check which taps stil
 ## To check
 - Does `self.client` fail fast with Wi-Fi off, or wait for a timeout?
 - What book metadata does BookOrbit cache locally (`.emu-home/cache/bookorbit/`)?
+
+## Greyed download button after closing a book
+
+Reproduced with the Enhancer switched off, so it is BookOrbit's: coming back to Home from a book, BookOrbit
+builds the board's data while its on-device lookup is empty (marked filled, but holding nothing), so the
+Continue reading play button became a greyed download button and On device said "0 books here" until
+something else redrew. `Catalog.isOnDevice` is wrapped (`enhancer_bookorbit_hooks.lua`): when a book is
+reported as not on the device and the lookup is empty, it is refilled from `StateManager.onDeviceMaps()`
+(BookOrbit's own call, from its saved state) and asked again. Dev probe: devinput `ondevice`.
