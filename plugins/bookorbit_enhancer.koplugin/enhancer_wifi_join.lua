@@ -68,9 +68,9 @@ local function addNetwork(NetworkMgr, WpaClient, network)
     return true
 end
 
---- Adds every saved network to wpa_supplicant and enables it, without scanning: wpa_supplicant scans for them
---- itself and joins whichever it finds, which takes a few seconds, where KOReader's own scan-then-pick (the
---- "Scanning for networks..." message) took about 20 s on the Libra Colour. Returns how many were added.
+--- Gets wpa_supplicant to join a saved network on its remembered channel: every saved network with a known
+--- channel is added (or, if wpa_supplicant already has it, limited to that channel), then one scan of just that
+--- channel replaces the scan of all channels that takes ~40 s here. Returns how many networks were set up.
 function Join.addSaved()
     local NetworkMgr = require("ui/network/manager")
     local ok_client, WpaClient = pcall(require, "lj-wpaclient/wpaclient")
@@ -78,25 +78,56 @@ function Join.addSaved()
     local saved = NetworkMgr:getAllSavedNetworks()
     local data = saved and saved.data
     if type(data) ~= "table" then return 0 end
-    -- Not twice: the ones wpa_supplicant already has (from an earlier call, or its own config) are left as they are.
+    -- What wpa_supplicant already has (its own config keeps the network from an earlier connection).
     local have = {}
     local ok_list, configured = pcall(function() return NetworkMgr:getConfiguredNetworks() end)
     if ok_list and type(configured) == "table" then
-        for _i, network in ipairs(configured) do have[network.ssid or ""] = true end
+        for _i, network in ipairs(configured) do have[network.ssid or ""] = network end
     end
-    local added = 0
     local known = hints()
     local limited = next(known) ~= nil
+    local touched, freqs, seen = 0, {}, {}
     for ssid, network in pairs(data) do
+        local hint = known[ssid]
         -- One network without a channel makes wpa_supplicant scan every channel again, so once any are known
-        -- only the ones with a known channel are added here; the others are left to KOReader's own connect.
-        if type(network) == "table" and network.password ~= nil and not have[ssid] and (not limited or known[ssid]) then
-            local entry = { ssid = network.ssid or ssid, password = network.password, psk = network.psk }
-            local ok, why = addNetwork(NetworkMgr, WpaClient, entry)
-            if ok then added = added + 1 else logger.warn("[enhancer] wifi join: couldn't add", ssid, why) end
+        -- only the ones with a known channel are used here; the others are left to KOReader's own connect.
+        if type(network) == "table" and network.password ~= nil and (not limited or hint) then
+            local present = have[ssid]
+            if present and present.id ~= nil then
+                -- Already configured: confine its scans to the known channel and make sure it is enabled.
+                if hint and hint.freq then
+                    local wcli = WpaClient.new(NetworkMgr.wpa_supplicant.ctrl_interface)
+                    if wcli then
+                        wcli:setNetwork(present.id, "scan_freq", tostring(hint.freq))
+                        wcli:enableNetworkByID(present.id)
+                        wcli:close()
+                        touched = touched + 1
+                    end
+                end
+            elseif not present then
+                local entry = { ssid = network.ssid or ssid, password = network.password, psk = network.psk }
+                local ok, why = addNetwork(NetworkMgr, WpaClient, entry)
+                if ok then touched = touched + 1 else logger.warn("[enhancer] wifi join: couldn't add", ssid, why) end
+            end
+            if hint and hint.freq and not seen[hint.freq] then
+                seen[hint.freq] = true
+                freqs[#freqs + 1] = hint.freq
+            end
         end
     end
-    return added
+    -- wpa_supplicant is probably in the middle of a scan of every channel; replace it with one on the known
+    -- channel(s). (A failure here, e.g. an old wpa_supplicant, is harmless: it keeps its own scan going.)
+    if #freqs > 0 then
+        local iface = tostring(NetworkMgr.interface or "wlan0")
+        local pipe = io.popen(string.format("wpa_cli -i %s abort_scan 2>&1; wpa_cli -i %s scan freq=%s 2>&1",
+            iface, iface, table.concat(freqs, ",")))
+        if pipe then
+            local reply = (pipe:read("*a") or ""):gsub("%s+", " ")
+            pipe:close()
+            logger.info("[enhancer] wifi join: one-channel scan on", table.concat(freqs, ","), "MHz:", reply)
+        end
+    end
+    return touched
 end
 
 --- Joins a saved network and waits for the association, up to `seconds`. Returns its name, or nil.
@@ -127,7 +158,7 @@ function Join.install()
         -- connect runs, and the next one is quick.
         if next(hints()) == nil then return stock(self, complete_callback, interactive) end
         local started = os.time()
-        local ok, ssid = pcall(Join.quick, 20)
+        local ok, ssid = pcall(Join.quick, 12)
         if ok and ssid then
             logger.info("[enhancer] wifi join: connected to", ssid, "after", os.time() - started, "s")
             self:obtainIP()
