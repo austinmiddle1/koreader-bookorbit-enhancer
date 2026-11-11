@@ -88,18 +88,53 @@ local function powerChoices()
     return out
 end
 
-local function powerSection(w, compact)
-    local MenuUI, BoardUI, BoardMetrics = require("bookorbit_menu_ui"), require("bookorbit_board_ui"), require("bookorbit_board_metrics")
-    local iw = MenuUI.rowsIn(w)
-    local rows = {}
-    for _i, choice in ipairs(powerChoices()) do
-        rows[#rows + 1] = MenuUI.row(iw, { icon = choice.icon, label = choice.label, h = compact and 48 or nil,
-            action = { kind = "enh_power", what = choice.id } })
-    end
-    return { BoardUI.space(nil, BoardMetrics.px(16)), MenuUI.section(w, _("Power"), MenuUI.group(w, rows)), BoardUI.space(nil, BoardMetrics.px(12)) }
+-- The "Exit" row at the end of the Help group, and the page it opens.
+local power  -- defined below
+local function exitRow(w, compact)
+    local MenuUI = require("bookorbit_menu_ui")
+    return MenuUI.row(w, { icon = "log-out", label = _("Exit"), sub = not compact and _("Sleep, restart, power off") or nil,
+        chevron = not compact, action = { kind = "enh_exit" } })
 end
 
-local function power(page, what)
+local function openExitPage(plugin, catalog)
+    local MenuUI, BoardUI, BoardMetrics = require("bookorbit_menu_ui"), require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local MenuPage = require("bookorbit_menu_page")
+    local Geom = require("ui/geometry")
+    local px = BoardMetrics.px
+    local function build(page, sw, sh)
+        local mx = MenuUI.mx()
+        local w = sw - 2 * mx
+        local iw = MenuUI.rowsIn(w)
+        local rows = {}
+        for _i, choice in ipairs(powerChoices()) do
+            rows[#rows + 1] = MenuUI.row(iw, { icon = choice.icon, label = choice.label, action = { kind = "enh_power", what = choice.id } })
+        end
+        page.panel_rect = Geom:new{ x = 0, y = 0, w = sw, h = sh }
+        return BoardUI.vstack({ w = sw, h = sh, pad = { px(6), mx, px(12), mx } }, {
+            MenuUI.pageHeader(w, _("Exit"), { sub = _("KOReader and this device") }),
+            BoardUI.space(nil, px(8)),
+            MenuUI.group(w, rows),
+        })
+    end
+    local page = MenuPage:new{
+        name = "bookorbit_exit",
+        build = build,
+        on_action = function(pg, action)
+            if type(action) == "table" and action.kind == "enh_power" then
+                local fine, err = pcall(power, pg, action.what)
+                if not fine then logger.err("[enhancer] exit page action failed:", err) end
+            end
+            return true
+        end,
+        plugin = plugin,
+        catalog = catalog,
+        gestures_data = plugin.gesturesData and plugin:gesturesData() or nil,
+    }
+    UIManager:show(page, "ui")
+    return page
+end
+
+power = function(page, what)
     local Event = require("ui/event")
     if what == "sleep" then
         UIManager:suspend()
@@ -286,8 +321,8 @@ local function handle(page, action)
     local kind = action.kind
     local WifiSync = require("enhancer_wifisync")
     local st = store()
-    if kind == "enh_power" then
-        power(page, action.what)
+    if kind == "enh_exit" then
+        openExitPage(page.plugin, page.catalog)
     elseif kind == "enh_everything" then
         confirm(_("Copy the whole library?"),
             _("Copies the books, Series, Authors and search data and downloads every cover. This ignores the per-sync limits, can take several minutes, and uses Wi-Fi and battery the whole time."),
@@ -346,21 +381,29 @@ function BoSettings.install()
     table.insert(tables.GROUPS, VIEW)
     tables.BODIES[VIEW] = body
 
-    -- Power choices at the bottom of the Settings list (the root page, and the list beside the groups).
+    -- An Exit row at the end of the Help group (the one whose first row opens Sync status), on the root
+    -- page and in the list beside the groups. The group is built inside settingsList, so for the length of
+    -- that call MenuUI.group adds the row.
     local holder, index, list = findSlot(SettingsPage.open, "settingsList")
     if holder then
         debug.setupvalue(holder, index, function(page, w, compact)
-            local items = list(page, w, compact)
-            local fine, extra = pcall(powerSection, w, compact)
-            if fine then
-                for _i, item in ipairs(extra) do items[#items + 1] = item end
-            else
-                logger.err("[enhancer] settings page: power section failed:", extra)
+            local MenuUI = require("bookorbit_menu_ui")
+            local group = MenuUI.group
+            MenuUI.group = function(gw, rows, o)
+                local first = rows and rows[1]
+                if first and type(first.action) == "table" and first.action.kind == "status" then
+                    local fine, row = pcall(exitRow, MenuUI.rowsIn(gw), compact)
+                    if fine then rows[#rows + 1] = row else logger.err("[enhancer] settings page: Exit row failed:", row) end
+                end
+                return group(gw, rows, o)
             end
+            local ok_list, items = pcall(list, page, w, compact)
+            MenuUI.group = group
+            if not ok_list then error(items, 0) end
             return items
         end)
     else
-        logger.warn("[enhancer] settings page: Settings list not found, power choices not added")
+        logger.warn("[enhancer] settings page: Settings list not found, Exit row not added")
     end
 
     local orig_open = SettingsPage.open
