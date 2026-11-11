@@ -161,14 +161,15 @@ local function build(page, sw, sh)
         page.view == "aa" or page.view == "fonts")
     local more = mark(MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 }), page.view == "more")
     local search = MenuUI.iconButton("search", { kind = "search" }, { size = 22 })
-    local right_w = search:getSize().w + sun:getSize().w + aa_w + more:getSize().w
+    local toc = MenuUI.iconButton("list", { kind = "toc" }, { size = 22 })
+    local right_w = toc:getSize().w + search:getSize().w + sun:getSize().w + aa_w + more:getSize().w
     local title_w = sw - mx - back:getSize().w - right_w - mx
     local title = vstack({ w = title_w }, {
         text(st.title or "", { s = 16, b = true, w = title_w, data = true }),
         st.chapter and st.chapter ~= "" and text(st.chapter, { s = 12, col = INK.g4, w = title_w, data = true }) or false,
     })
     local top = hstack({ w = sw, h = top_h }, {
-        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, sun, aa, more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
+        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), toc, search, sun, aa, more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
     })
     band(0, top_h, top, false)
 
@@ -240,7 +241,8 @@ local function build(page, sw, sh)
         bottom_y = sh - sheet_h
         band(bottom_y, sheet_h, vstack({ w = sw, pad = { px(10), mx, px(14), mx } }, { body }), true)
     else
-        local bar_h = px(96)
+        local ret = Panel.returnPoint(ui)
+        local bar_h = ret and px(140) or px(96)
         local nav = px(44)
         local track_w = sw - 2 * mx - 2 * nav
         local filled = math.floor(track_w * st.fraction)
@@ -271,6 +273,9 @@ local function build(page, sw, sh)
             hstack({ w = sw, h = track_row_h }, { space(math.max(1, mx - MenuUI.tapInset(22)), 1), prev_b, bar, next_b }),
             space(nil, px(4)),
             text(info, { s = 14, col = INK.g4, w = sw, align = "center" }),
+            ret and space(nil, px(8)) or false,
+            ret and hstack({ w = sw, h = px(36) }, { flex(0), MenuUI.pill(T(_("Back to page %1"), ret.page or "?"),
+                { kind = "outline", icon = "rotate-ccw", h = 36, s = 14, pad_x = 14, action = { kind = "return" } }), flex(0) }) or false,
         })
         bottom_y = sh - bar_h
         band(bottom_y, bar_h, column, true)
@@ -320,6 +325,30 @@ function Panel.goLibrary(ui)
     end)
 end
 
+-- Where you were before a jump made with the progress bar or the chapter buttons, so a mistaken tap can be
+-- undone. The first jump keeps its starting point; it is dropped once you are back near it, or in another book.
+local return_point
+
+local function here(ui)
+    local xp = ui.document and try(function() return ui.document:getXPointer() end)
+    return { file = ui.document and ui.document.file, xp = xp, page = try(function() return ui:getCurrentPage() end) }
+end
+
+function Panel.mark(ui)
+    local file = ui.document and ui.document.file
+    if return_point and return_point.file == file then return end
+    return_point = here(ui)
+end
+
+--- The point to go back to, or nil.
+function Panel.returnPoint(ui)
+    local file = ui.document and ui.document.file
+    if not (return_point and return_point.file == file and return_point.xp) then return nil end
+    local now = here(ui)
+    if now.page and return_point.page and now.page == return_point.page then return nil end
+    return return_point
+end
+
 function Panel.isOpen() return Panel.current ~= nil and not Panel.current.closed end
 
 -- Hooks give these: opening the stock menus again, without coming back here.
@@ -361,13 +390,25 @@ local function onAction(page, action)
     elseif kind == "search" then
         page:close()
         UIManager:nextTick(function() ui:handleEvent(Event:new("ShowFulltextSearchInput")) end)
+    elseif kind == "toc" then
+        page:close()
+        UIManager:nextTick(function() ui:handleEvent(Event:new("ShowToc")) end)
+    elseif kind == "return" then
+        local point = Panel.returnPoint(ui)
+        if point then
+            return_point = nil
+            ui:handleEvent(Event:new("GotoXPointer", point.xp))
+        end
+        page:refresh()
     elseif kind == "seek" then
+        Panel.mark(ui)
         local state_now = state(ui)
         if state_now.total then
             ui:handleEvent(Event:new("GotoPage", math.max(1, math.min(state_now.total, math.floor(action.fraction * state_now.total + 0.5)))))
         end
         page:refresh()
     elseif kind == "chapter" then
+        Panel.mark(ui)
         ui:handleEvent(Event:new(action.delta < 0 and "GotoPrevChapter" or "GotoNextChapter"))
         page:refresh()
     elseif kind == "library" then

@@ -43,6 +43,11 @@ statistics plugin's average seconds per page), a font list in the Aa sheet (four
 through the `SetFont` event). In the stock top menu, the bookshelf button goes back to BookOrbit instead of
 opening the "This book" sheet (that sheet is one tap away under the panel's more button).
 
+**Table of contents and going back.** A contents button (list icon) in the top bar opens KOReader's table of
+contents. A jump made with the progress bar or the chapter buttons remembers where you were (the first jump
+keeps the starting point, by XPointer so a font change doesn't move it); the bottom bar then shows a
+"Back to page N" button that returns there, and it goes away once you are back.
+
 **Later.** Text alignment (KOReader has no CRE option for it), a setting to open from a middle tap as Kobo does.
 
 ## Home tiles (not part of the panel)
