@@ -123,6 +123,19 @@ function Details.get(book_id)
     return detail, tonumber(row[2])
 end
 
+--- Changes one stored page in place: fn(detail) edits the table. Keeps its updatedAt.
+function Details.update(book_id, fn)
+    local c = open(false)
+    if not c then return false end
+    local row = c:prepare("SELECT json, updated_at, fetched_at FROM details WHERE book_id = ?"):bind(tonumber(book_id)):step()
+    if not row then return false end
+    local ok, detail = pcall(rapidjson.decode, row[1])
+    if not ok or type(detail) ~= "table" then return false end
+    fn(detail)
+    c:prepare("UPDATE details SET json = ? WHERE book_id = ?"):bind(rapidjson.encode(detail), tonumber(book_id)):step()
+    return true
+end
+
 function Details.count()
     local c = open(false)
     if not c then return 0 end

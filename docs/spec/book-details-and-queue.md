@@ -41,8 +41,8 @@ files but no description. So details cost one request per book; after the first 
 Files: `enhancer_details*.lua` (store, fill), `enhancer_book_page.lua` (page wraps), `enhancer_queue*.lua`
 (storage, rules, runner), `enhancer_status_sync.lua`. Health part "book page". Settings > Offline & library
 shows "N books to download" (tap: list, Clear queue) and "N status changes". Emulator verb: `book <id>`.
-Offline, a page from the store has no Download options row; the star rating says "Ratings need Wi-Fi"
-(no offline queue for it yet); Mark as read / Want to read / the status sheet are queued. A change still
+Offline, a page from the store has no Download options row; star ratings are shown at once and queued like
+statuses (`pending_rating`, sent by the sync; the stored page keeps the new rating); Mark as read / Want to read / the status sheet are queued. A change still
 waiting is written into every new library copy, so it never flips back before it is sent.
 
 Offline lists: BookOrbit refused books not on the device (a toast, dimmed covers, "Books on this device
@@ -52,6 +52,12 @@ A page from the store always reads "Offline cache" (wrap on `showBookDetail`), e
 server down. Online, a book still queued shows the normal Download (it downloads at once; the runner then
 finds it on the device and drops the entry). Known quirk: a series page's "Start book 1" button opens the
 book's page when the book isn't on the device.
+
+Bulk downloads offline: every "Download" that BookOrbit routes through `confirmBulkSource` (the author page's
+Download all, selection mode, current page) asks "Queue N books (size) to download on later syncs?" and queues
+the books not on the device or already queued, from the stored pages (a filter such as an author is answered
+by the library copy). Online it is BookOrbit's own bulk download. At 3 books per sync a big queue takes many
+syncs; raise `Plan.MAX_BOOKS` in `enhancer_queue_plan.lua` if that is too slow.
 
 ## Decisions to revisit
 - Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.

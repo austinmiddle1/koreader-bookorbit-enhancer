@@ -64,6 +64,37 @@ function Queue.clearStatus(account, book_id, status)
     end
 end
 
+-- Star ratings made offline, sent on the next sync: { [book_id] = 1..5, or 0 for "clear it" } per account.
+local function ratings(account)
+    local s = settings()
+    s.pending_rating = type(s.pending_rating) == "table" and s.pending_rating or {}
+    s.pending_rating[account] = type(s.pending_rating[account]) == "table" and s.pending_rating[account] or {}
+    return s.pending_rating[account]
+end
+
+function Queue.setRating(account, book_id, rating)
+    ratings(account)[tostring(book_id)] = rating or 0
+    save()
+end
+
+function Queue.pendingRatings(account) return ratings(account) end
+
+function Queue.clearRating(account, book_id, rating)
+    local map = ratings(account)
+    if map[tostring(book_id)] == (rating or 0) then
+        map[tostring(book_id)] = nil
+        save()
+    end
+end
+
+--- How many offline changes (statuses and ratings) wait for the next sync.
+function Queue.pendingCount(account)
+    local n = 0
+    for _k in pairs(statuses(account)) do n = n + 1 end
+    for _k in pairs(ratings(account)) do n = n + 1 end
+    return n
+end
+
 function Queue.clear(account)
     local s = settings()
     if s.queue then s.queue[account] = nil end
@@ -74,6 +105,7 @@ end
 function Queue.clearAll()
     settings().queue = nil
     settings().pending_status = nil
+    settings().pending_rating = nil
     save()
 end
 

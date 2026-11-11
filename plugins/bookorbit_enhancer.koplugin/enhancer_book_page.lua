@@ -33,6 +33,9 @@ function BookPage.detailFor(catalog, book_id)
             if item[key] ~= nil then stored[key] = item[key] end
         end
     end
+    local Queue = require("enhancer_queue")
+    local rating = Queue.pendingRatings(accountOf(catalog))[tostring(book_id)]
+    if rating ~= nil then stored.rating = rating > 0 and rating or nil end
     stored._enh_offline = true
     return stored
 end
@@ -41,6 +44,63 @@ end
 function BookPage.available(catalog)
     local ok, yes = pcall(function() return require("enhancer_details").belongsTo(accountOf(catalog)) end)
     return ok and yes == true
+end
+
+-- The ids a bulk source stands for: its own list, or (a filter such as an author) the library copy's answer.
+local function sourceIds(source)
+    if source.kind == "ids" then return source.ids or {} end
+    local Catalog = require("enhancer_catalog")
+    local ids = {}
+    for page = 1, 200 do
+        local query = {}
+        for k, v in pairs(source.params or {}) do query[k] = v end
+        query.page, query.size = page, 100
+        query.sort = query.sort or "title"
+        query.order = query.order or "asc"
+        local body = Catalog.answerBooks(query)
+        if not body then error("the library copy can't answer this list") end
+        for _i, item in ipairs(body.items or {}) do ids[#ids + 1] = item.id end
+        if body.hasNext ~= true or #(body.items or {}) == 0 then break end
+    end
+    return ids
+end
+
+--- Asks, then queues every book of a bulk source that isn't on the device or queued yet (the file chosen as
+--- for a single book). Offline only: online, BookOrbit's own bulk download runs.
+function BookPage.confirmQueueSource(catalog, source)
+    local Details, Queue = require("enhancer_details"), require("enhancer_queue")
+    local account = accountOf(catalog)
+    local entries, bytes, have, nofile = {}, 0, 0, 0
+    for _i, id in ipairs(sourceIds(source)) do
+        if catalog:onDeviceBookPath({ id = id }) or Queue.has(account, id) then
+            have = have + 1
+        else
+            local stored = Details.get(id)
+            local file = stored and catalog:nextDownloadFile(catalog:supportedFiles(stored))
+            if file then
+                entries[#entries + 1] = { id = id, title = stored.title, authors = stored.authors, fileId = file.id,
+                    format = file.format, bytes = file.sizeBytes or file.sourceSizeBytes }
+                bytes = bytes + (tonumber(file.sizeBytes or file.sourceSizeBytes) or 0)
+            else
+                nofile = nofile + 1
+            end
+        end
+    end
+    local Toast = require("bookorbit_toast")
+    if #entries == 0 then
+        Toast.show(_("Nothing new to queue"), { icon = "info" })
+        return
+    end
+    local lines = { T(_("Queue %1 books (%2) to download on later syncs?"), #entries, require("util").getFriendlySize(bytes) or "0 B") }
+    lines[#lines + 1] = _("A sync downloads a few books at a time, so a big queue takes a while.")
+    if have > 0 then lines[#lines + 1] = T(_("%1 are already on this device or queued."), have) end
+    if nofile > 0 then lines[#lines + 1] = T(_("%1 have no file this reader can open."), nofile) end
+    require("bookorbit_dialog_ui").confirm{ title = _("Queue downloads"), text = table.concat(lines, "\n\n"),
+        ok_label = _("Queue"), on_ok = function()
+            for _i, entry in ipairs(entries) do Queue.add(account, entry) end
+            Toast.show(T(_("Queued %1 books"), #entries), { icon = "download" })
+            if catalog.updateItems then pcall(catalog.updateItems, catalog, nil, true) end
+        end }
 end
 
 --- Shows the page from the store. Returns false if the book isn't stored.
@@ -144,12 +204,34 @@ function BookPage.install(Catalog)
         end
     end) and fine
 
-    -- A rating needs the server (no offline queue for it yet): say so instead of asking for Wi-Fi.
+    -- A rating offline (or with the server not answering): shown at once, sent by the next sync.
     fine = wrap(Catalog, "applyRating", function(orig)
         return function(self, detail, rating)
             local NetworkMgr = require("ui/network/manager")
             if NetworkMgr:isConnected() and not (detail and detail._enh_offline) then return orig(self, detail, rating) end
-            require("bookorbit_toast").show(_("Ratings need Wi-Fi"), { icon = "cloud-off" })
+            local ok, err = pcall(function()
+                local Toast = require("bookorbit_toast")
+                require("enhancer_queue").setRating(accountOf(self), detail.id, rating)
+                detail.rating = rating
+                self:markStackDirty()
+                self:updateVisibleBookSummary(detail)
+                self:refreshDetailView()
+                Toast.show(rating and _("Rating saved · sent on the next sync") or _("Rating cleared · sent on the next sync"))
+            end)
+            if not ok then logger.err("[enhancer] book page: offline rating failed:", err) end
+        end
+    end) and fine
+
+    -- Download (all / selected / this page) offline: queues the books instead of asking for Wi-Fi.
+    fine = wrap(Catalog, "confirmBulkSource", function(orig)
+        return function(self, source)
+            local NetworkMgr = require("ui/network/manager")
+            if NetworkMgr:isConnected() or not BookPage.available(self) then return orig(self, source) end
+            local ok, err = pcall(BookPage.confirmQueueSource, self, source)
+            if not ok then
+                logger.err("[enhancer] book page: queueing failed:", err)
+                return orig(self, source)
+            end
         end
     end) and fine
 

@@ -240,12 +240,11 @@ local function body(page, w, embedded)
         local client = page.catalog and page.catalog.client or {}
         local account = tostring(client.server_url) .. "|" .. tostring(client.username)
         local summary = Queue.Plan.summary(Queue.list(account))
-        local changes = 0
-        for _k in pairs(Queue.pendingStatuses(account)) do changes = changes + 1 end
+        local changes = Queue.pendingCount(account)
         if summary.count > 0 or changes > 0 then
             local parts = {}
             if summary.count > 0 then parts[#parts + 1] = summary.count == 1 and _("1 book to download") or T(_("%1 books to download"), summary.count) end
-            if changes > 0 then parts[#parts + 1] = changes == 1 and _("1 status change") or T(_("%1 status changes"), changes) end
+            if changes > 0 then parts[#parts + 1] = changes == 1 and _("1 change to send") or T(_("%1 changes to send"), changes) end
             queue_row = MenuUI.row(iw, { icon = "clock", label = table.concat(parts, " · "),
                 sub = summary.count > 0 and T(_("%1 · sent on the next sync"), util.getFriendlySize(summary.bytes) or "0 B") or _("Sent on the next sync"),
                 sublines = 2, h = 52, chevron = summary.count > 0, action = summary.count > 0 and { kind = "enh_queue" } or nil })
