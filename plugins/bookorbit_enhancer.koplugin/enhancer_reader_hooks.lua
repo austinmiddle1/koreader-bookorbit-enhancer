@@ -113,6 +113,26 @@ function Hooks.install()
         end
     end)
 
+    -- The table of contents' top-left button is KOReader's options menu, drawn as a hamburger. It is the way
+    -- to search the contents, so it becomes a magnifying glass that searches; holding it still opens the
+    -- options (expand, collapse, page numbers...).
+    local ok_toc, ReaderToc = pcall(require, "apps/reader/modules/readertoc")
+    if ok_toc then
+        wrap(ReaderToc, "onShowToc", function(orig)
+            return function(self, ...)
+                local results = { orig(self, ...) }
+                pcall(function()
+                    local menu = self.toc_menu
+                    if disabledByFile() or not enabled() or not (menu and menu.title_bar) then return end
+                    menu.title_bar:setLeftIcon("appbar.search")
+                    menu.onLeftButtonTap = function() self:searchToc() end
+                    menu.onLeftButtonHold = function() self:showTocDialog() end
+                end)
+                return unpack(results, 1, table.maxn(results))
+            end
+        end)
+    end
+
     Panel.stock.menu = function(ui)
         Hooks.bypass = true
         local ok, err = pcall(function() ui.menu:onShowMenu() end)

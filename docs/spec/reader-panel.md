@@ -58,3 +58,9 @@ BookOrbit's Home draws the clock and Continue reading tiles with a dark ink fill
 to the other tiles. `enhancer_board_tiles.lua` draws them like the rest: the tile gets the default chrome, and
 while those two widgets draw, the gray levels trade places with their mirrors so their white content turns
 dark. Setting `plain_tiles` (Tools > BookOrbit Enhancer) switches it off.
+
+**Contents search button.** KOReader's contents screen has its options menu behind a hamburger at the top
+left; the way to search the contents is inside it. The button is now a magnifying glass that opens the
+search (tapping it again, while a search is active, restores the full contents); holding it opens the
+original options menu (expand, collapse, page numbers). Wrap on `ReaderToc:onShowToc` in
+`enhancer_reader_hooks.lua`, gated by the reading panel setting.
