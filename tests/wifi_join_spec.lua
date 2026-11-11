@@ -74,4 +74,20 @@ describe("wifi join", function()
         package.loaded["ui/network/manager"].getNetworkList = function() return nil, "no socket" end
         assert.is_nil((Join.run({})))
     end)
+
+    it("adds every saved network without scanning, skipping ones wpa_supplicant already has", function()
+        local Join = stub(nil)
+        local scanned = false
+        package.loaded["ui/network/manager"].getNetworkList = function() scanned = true end
+        package.loaded["ui/network/manager"].getAllSavedNetworks = function()
+            return { data = {
+                Oreo = { ssid = "Oreo", password = "pw" },
+                Guest = { ssid = "Guest", password = "" },
+                Known = { ssid = "Known", password = "x" },
+            } }
+        end
+        package.loaded["ui/network/manager"].getConfiguredNetworks = function() return { { ssid = "Known" } } end
+        assert.are.equal(2, Join.addSaved())
+        assert.is_false(scanned)
+    end)
 end)

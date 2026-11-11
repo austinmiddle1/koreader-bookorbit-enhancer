@@ -38,6 +38,80 @@ local function addNetwork(NetworkMgr, WpaClient, network)
     return true
 end
 
+--- Adds every saved network to wpa_supplicant and enables it, without scanning: wpa_supplicant scans for them
+--- itself and joins whichever it finds, which takes a few seconds, where KOReader's own scan-then-pick (the
+--- "Scanning for networks..." message) took about 20 s on the Libra Colour. Returns how many were added.
+function Join.addSaved()
+    local NetworkMgr = require("ui/network/manager")
+    local ok_client, WpaClient = pcall(require, "lj-wpaclient/wpaclient")
+    if not ok_client or not NetworkMgr.wpa_supplicant or type(NetworkMgr.getAllSavedNetworks) ~= "function" then return 0 end
+    local saved = NetworkMgr:getAllSavedNetworks()
+    local data = saved and saved.data
+    if type(data) ~= "table" then return 0 end
+    -- Not twice: the ones wpa_supplicant already has (from an earlier call, or its own config) are left as they are.
+    local have = {}
+    local ok_list, configured = pcall(function() return NetworkMgr:getConfiguredNetworks() end)
+    if ok_list and type(configured) == "table" then
+        for _i, network in ipairs(configured) do have[network.ssid or ""] = true end
+    end
+    local added = 0
+    for ssid, network in pairs(data) do
+        if type(network) == "table" and network.password ~= nil and not have[ssid] then
+            local entry = { ssid = network.ssid or ssid, password = network.password, psk = network.psk }
+            local ok, why = addNetwork(NetworkMgr, WpaClient, entry)
+            if ok then added = added + 1 else logger.warn("[enhancer] wifi join: couldn't add", ssid, why) end
+        end
+    end
+    return added
+end
+
+--- Joins a saved network and waits for the association, up to `seconds`. Returns its name, or nil.
+function Join.quick(seconds)
+    local NetworkMgr = require("ui/network/manager")
+    local current = NetworkMgr:getCurrentNetwork()
+    if current and current.ssid then return current.ssid end
+    local added = Join.addSaved()
+    logger.info("[enhancer] wifi join: added", added, "saved networks, waiting for one to connect")
+    for _i = 1, seconds * 4 do
+        require("ffi/util").usleep(250 * 1000)
+        current = NetworkMgr:getCurrentNetwork()
+        if current and current.ssid then return current.ssid end
+    end
+    return nil
+end
+
+--- KOReader's connect (the Wi-Fi tile, a sync that needs the network) tries this first. It stays as it was
+--- if this can't connect: the stock scan, preferred-network and network-list code then runs.
+function Join.install()
+    if Join.installed then return true end
+    local NetworkMgr = require("ui/network/manager")
+    local Device = require("device")
+    if not (Device:isKobo() and type(NetworkMgr.reconnectOrShowNetworkMenu) == "function" and NetworkMgr.wpa_supplicant) then return false end
+    local stock = NetworkMgr.reconnectOrShowNetworkMenu
+    NetworkMgr.reconnectOrShowNetworkMenu = function(self, complete_callback, interactive)
+        local started = os.time()
+        local ok, ssid = pcall(Join.quick, 20)
+        if ok and ssid then
+            logger.info("[enhancer] wifi join: connected to", ssid, "after", os.time() - started, "s")
+            self:obtainIP()
+            if complete_callback then complete_callback() end
+            local UIManager = require("ui/uimanager")
+            UIManager:show(require("ui/widget/infomessage"):new{
+                tag = "NetworkMgr",
+                text = require("ffi/util").template(require("gettext")("Connected to network %1"), ssid),
+                timeout = 3,
+            })
+            self.wifi_toggle_long_press = nil
+            return true
+        end
+        if not ok then logger.warn("[enhancer] wifi join: failed, using KOReader's own scan:", ssid) end
+        return stock(self, complete_callback, interactive)
+    end
+    Join.installed = true
+    logger.info("[enhancer] wifi join: connect without scanning installed")
+    return true
+end
+
 --- One attempt. `tried` (a table kept for the whole connect) remembers which networks were already added, so a
 --- later attempt moves on to the next one. Returns "connected", "joined", "none" or nil (wpa_supplicant isn't
 --- ready yet), then the network's name or the reason.

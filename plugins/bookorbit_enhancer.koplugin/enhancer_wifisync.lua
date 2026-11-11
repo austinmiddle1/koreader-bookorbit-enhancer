@@ -262,8 +262,17 @@ local function quietConnect(cycle, on_connected)
         -- Nothing connects on its own here (see enhancer_wifi_join.lua), so ask for a saved network.
         if not NetworkMgr.is_connected and os.time() - started >= next_join then
             next_join = os.time() - started + 6
-            local ok, status, detail = pcall(require("enhancer_wifi_join").run, tried)
-            logger.info("[enhancer] wifisync: join", ok and status or "error", ok and detail or status)
+            -- First, add every saved network and let wpa_supplicant pick (no scan to wait for); if that hasn't
+            -- connected by the next attempt, scan and add the strongest saved network (enhancer_wifi_join.lua).
+            local Join = require("enhancer_wifi_join")
+            if not tried.added then
+                tried.added = true
+                local ok, count = pcall(Join.addSaved)
+                logger.info("[enhancer] wifisync: join added", ok and count or "error", ok and "" or count)
+            else
+                local ok, status, detail = pcall(Join.run, tried)
+                logger.info("[enhancer] wifisync: join", ok and status or "error", ok and detail or status)
+            end
         end
         if NetworkMgr.is_wifi_on and NetworkMgr.is_connected then
             NetworkMgr.pending_connection = false

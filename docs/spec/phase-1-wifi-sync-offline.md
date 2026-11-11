@@ -142,3 +142,14 @@ On the Libra Colour, wpa_supplicant's own config has no network, so `enable-wifi
 `NetworkMgr:reconnectOrShowNetworkMenu` scans and adds the best saved network (`settings/network.lua`) to
 wpa_supplicant itself. `enhancer_wifi_join.lua` does that without UI; `enhancer_restore_wifi.sh` still waits
 for the association and gets the address.
+
+## Connecting without the scan (manual and background)
+
+A video of the Kobo's own connect (Wi-Fi tile) showed "Connecting to Wi-Fi…" 4 s, "Scanning for networks…"
+about 17 s, then "Authenticating…" with raw wpa_supplicant text in the message box
+("CTRL-EVENT-REGDOM-CHANGE init=COUNTRY_IE type=COUNTRY alpha2=CA"): about 30 s in all. KOReader's flow scans
+first, then adds one saved network and waits on it. `enhancer_wifi_join.lua` skips the scan: it adds every
+saved network to wpa_supplicant (`addSaved`) and lets wpa_supplicant scan and join on its own, polling
+`getCurrentNetwork` for up to 20 s. `NetworkMgr:reconnectOrShowNetworkMenu` is wrapped to try this first
+(and to show no "Authenticating…" box); if it doesn't connect, KOReader's own code runs unchanged. The
+background sync uses `addSaved` at 4 s and the scan-based `run` as its fallback.

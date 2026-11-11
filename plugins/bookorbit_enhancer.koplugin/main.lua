@@ -54,6 +54,7 @@ function Enhancer:init()
     -- Before BookOrbit starts (so its menu pin is wrapped when it runs) when we load first; the install
     -- also fixes the order if BookOrbit already ran.
     try("menu bar order", function() require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
+    try("wifi join", function() require("enhancer_wifi_join").install() end)
     try("light sheet", function() require("enhancer_light").install() end)
     try("reader panel", function() require("enhancer_reader_hooks").install() end)
     try("offline hooks", function() require("enhancer_bookorbit_hooks").install() end)
