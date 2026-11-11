@@ -168,3 +168,12 @@ goes off after the cycle and a low battery skips the step.
 - Not tested here: "No limit" on a library over 600 books (the cap override is only read in the log),
   the end-of-run "Done" message on a real Kobo, a suspend during a long run (the Kobo sleeping ends the
   cycle), and anything on the Kobo.
+
+## Health: which parts are active
+
+Every hook the Enhancer installs can switch itself off if a KOReader or BookOrbit update moves what it
+looks for, and the only trace was a log line. `enhancer_health.lua` records the result of nine installs
+(faster DHCP, menu bar order, wifi join, light sheet, reader panel, offline hooks, plugin hooks, board
+tiles, settings page group); an install that returns false or throws counts as off. The result shows as
+"Enhancer parts: N of M parts active" in BookOrbit's Settings > Offline & library (Health) and in
+Tools > BookOrbit Enhancer; tapping lists the parts that are off.

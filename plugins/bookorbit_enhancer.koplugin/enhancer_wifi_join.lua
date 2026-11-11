@@ -151,7 +151,8 @@ function Join.install()
     if Join.installed then return true end
     local NetworkMgr = require("ui/network/manager")
     local Device = require("device")
-    if not (Device:isKobo() and type(NetworkMgr.reconnectOrShowNetworkMenu) == "function" and NetworkMgr.wpa_supplicant) then return false end
+    if not Device:isKobo() then return true end   -- nothing to do off the Kobo: not a failure
+    if not (type(NetworkMgr.reconnectOrShowNetworkMenu) == "function" and NetworkMgr.wpa_supplicant) then return false end
     local stock = NetworkMgr.reconnectOrShowNetworkMenu
     NetworkMgr.reconnectOrShowNetworkMenu = function(self, complete_callback, interactive)
         -- Until a connection has taught us the channel (Join.remember), the scan can't be skipped: KOReader's own

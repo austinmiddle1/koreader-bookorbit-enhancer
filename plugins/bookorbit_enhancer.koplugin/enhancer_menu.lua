@@ -305,6 +305,13 @@ function Menu.build(enhancer)
             },
             { text_func = lastSyncText, keep_menu_open = true, callback = function() end, separator = true },
             {
+                text_func = function() return T(_("Enhancer parts: %1"), require("enhancer_health").summary()) end,
+                keep_menu_open = true,
+                callback = function()
+                    say(require("enhancer_health").fullReport(), 12)
+                end,
+            },
+            {
                 text = _("Offline cache"),
                 sub_item_table_func = function() return cacheMenu(enhancer) end,
             },

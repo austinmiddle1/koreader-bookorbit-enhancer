@@ -56,6 +56,13 @@ fi
 # ---------------------------------------------------------------- what to back up
 BACKUP_PATHS='settings settings.reader.lua history.lua plugins patches'
 backup_name="$ROOT/backups/koreader-$(date +%Y%m%d-%H%M%S).tar.gz"
+# Each backup holds the BookOrbit login, so only the newest few are kept.
+KEEP_BACKUPS=3
+prune_backups() {
+    [ "$DRY" = 1 ] && return 0
+    # shellcheck disable=SC2012
+    ls -t "$ROOT"/backups/koreader-*.tar.gz 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while IFS= read -r old; do rm -f -- "$old"; done
+}
 
 # ---------------------------------------------------------------- USB
 if [ "$MODE" = usb ]; then
@@ -76,6 +83,7 @@ if [ "$MODE" = usb ]; then
         run mkdir -p "$ROOT/backups"
         # shellcheck disable=SC2086,SC2046
         [ "$DRY" = 1 ] || (cd "$DEST" && tar -cf - $(ls -d $BACKUP_PATHS 2>/dev/null)) | gzip > "$backup_name"
+        prune_backups
     fi
     say "copying the plugin to $DEST/plugins/$PLUGIN_NAME ($STAMP)"
     run mkdir -p "$DEST/plugins"
@@ -101,6 +109,7 @@ if [ "$BACKUP" = 1 ]; then
     say "backing up to $backup_name"
     run mkdir -p "$ROOT/backups"
     [ "$DRY" = 1 ] || kobo_ssh "cd '$KOBO_DIR' && tar -cf - \$(ls -d $BACKUP_PATHS 2>/dev/null)" | gzip > "$backup_name"
+    prune_backups
 fi
 
 say "copying the plugin to $KOBO_DIR/plugins/$PLUGIN_NAME ($STAMP)"

@@ -288,6 +288,9 @@ local function body(page, w, embedded)
         MenuUI.section(w, _("Covers"), MenuUI.group(w, covers, { inset = 0 })),
         space(nil, px(16)),
         MenuUI.section(w, _("Clear"), MenuUI.group(w, clear, { inset = 0 })),
+        space(nil, px(16)),
+        MenuUI.section(w, _("Health"), MenuUI.group(w, { MenuUI.row(iw, { icon = "activity", label = _("Enhancer parts"),
+            sub = require("enhancer_health").summary(), chevron = true, action = { kind = "enh_health" } }) }, { inset = 0 })),
     }
 end
 
@@ -324,7 +327,10 @@ local function handle(page, action)
     local kind = action.kind
     local WifiSync = require("enhancer_wifisync")
     local st = store()
-    if kind == "enh_home_default" then
+    if kind == "enh_health" then
+        require("bookorbit_dialog_ui").confirm{ title = _("Enhancer parts"), text = require("enhancer_health").report(),
+            ok_label = _("Close"), on_ok = function() end }
+    elseif kind == "enh_home_default" then
         confirm(_("Use the Enhancer's Home layout?"), _("Your Home pages are replaced with the Enhancer's four pages (Home, Insights, Library, Decor)."), _("Replace"), function()
             local fine, err = pcall(function()
                 local board = require("enhancer_defaults").board()

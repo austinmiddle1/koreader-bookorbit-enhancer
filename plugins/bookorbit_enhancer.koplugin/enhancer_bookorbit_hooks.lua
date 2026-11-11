@@ -464,10 +464,11 @@ end
 -- willRerunWhenConnected unguarded: that prompts, or with "Turn on" shows
 -- "Connecting to Wi-Fi...". Offline, skip it unless the user asked.
 function Hooks.installPlugin(instance)
-    if type(instance) ~= "table" or Hooks.plugin_installed then return end
+    if type(instance) ~= "table" then return false end
+    if Hooks.plugin_installed then return true end
     local class = getmetatable(instance)
     class = class and class.__index
-    if type(class) ~= "table" then return end
+    if type(class) ~= "table" then return false end
     Hooks.plugin_installed = true
     local ok, err = pcall(wrap, class, "requestAnnotationExchange", function(orig)
         return guarded("requestAnnotationExchange", orig, function(self, source)
@@ -479,6 +480,7 @@ function Hooks.installPlugin(instance)
         end)
     end)
     if not ok then logger.err("[enhancer] hooks: plugin wrap failed:", err) end
+    return ok and err ~= false
 end
 
 return Hooks

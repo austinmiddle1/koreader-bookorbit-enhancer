@@ -15,9 +15,21 @@ local Enhancer = WidgetContainer:extend{
     is_doc_only = false,
 }
 
+-- The parts whose result is shown as "N of M parts active" (enhancer_health.lua). An install that returns
+-- false (its target wasn't found) or throws counts as off; one that returns nothing counts as on.
+local PARTS = {
+    ["faster DHCP"] = true, ["menu bar order"] = true, ["wifi join"] = true, ["light sheet"] = true,
+    ["reader panel"] = true, ["offline hooks"] = true, ["plugin hooks"] = true, ["board tiles"] = true,
+    ["settings page group"] = true,
+}
+
 local function try(what, fn, ...)
-    local ok, err = pcall(fn, ...)
-    if not ok then logger.err("[enhancer]", what, "failed:", err) end
+    local ok, result = pcall(fn, ...)
+    if not ok then logger.err("[enhancer]", what, "failed:", result) end
+    if PARTS[what] then
+        local off = not ok or result == false
+        require("enhancer_health").set(what, not off, off and (ok and "its target wasn't found, see the log" or tostring(result)) or nil)
+    end
     return ok
 end
 
@@ -25,10 +37,11 @@ end
 -- our script: KOReader's, minus dhcpcd's ARP probing, with the stock script as the fallback.
 local fast_dhcp_installed = false
 local function installFastDhcp()
-    if fast_dhcp_installed then return end
+    if fast_dhcp_installed then return true end
     local Device = require("device")
     local NetworkMgr = require("ui/network/manager")
-    if not Device:isKobo() or type(NetworkMgr.obtainIP) ~= "function" then return end
+    if not Device:isKobo() then return true end        -- nothing to do off the Kobo: not a failure
+    if type(NetworkMgr.obtainIP) ~= "function" then return false end
     fast_dhcp_installed = true
     local stock = NetworkMgr.obtainIP
     NetworkMgr.obtainIP = function(self, ...)
@@ -38,6 +51,7 @@ local function installFastDhcp()
         return os.execute(string.format("sh '%s' '%s'", script, lfs.currentdir()))
     end
     logger.info("[enhancer] faster address lookup installed")
+    return true
 end
 
 function Enhancer:init()
@@ -53,18 +67,18 @@ function Enhancer:init()
     try("faster DHCP", installFastDhcp)
     -- Before BookOrbit starts (so its menu pin is wrapped when it runs) when we load first; the install
     -- also fixes the order if BookOrbit already ran.
-    try("menu bar order", function() require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
-    try("wifi join", function() require("enhancer_wifi_join").install() end)
-    try("light sheet", function() require("enhancer_light").install() end)
-    try("reader panel", function() require("enhancer_reader_hooks").install() end)
-    try("offline hooks", function() require("enhancer_bookorbit_hooks").install() end)
+    try("menu bar order", function() return require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
+    try("wifi join", function() return require("enhancer_wifi_join").install() end)
+    try("light sheet", function() return require("enhancer_light").install() end)
+    try("reader panel", function() return require("enhancer_reader_hooks").install() end)
+    try("offline hooks", function() return require("enhancer_bookorbit_hooks").install() end)
     try("wifisync attach", function() require("enhancer_wifisync").attach(self.ui) end)
     -- BookOrbit's instance may be created after ours.
     UIManager:nextTick(function()
-        try("plugin hooks", function() require("enhancer_bookorbit_hooks").installPlugin(self.ui.bookorbit) end)
+        try("plugin hooks", function() return require("enhancer_bookorbit_hooks").installPlugin(self.ui.bookorbit) end)
         try("defaults", function() self:applyDefaults(false) end)
-        try("board tiles", function() require("enhancer_board_tiles").install() end)
-        try("settings page group", function() require("enhancer_bo_settings").install() end)
+        try("board tiles", function() return require("enhancer_board_tiles").install() end)
+        try("settings page group", function() return require("enhancer_bo_settings").install() end)
     end)
     self.ui.menu:registerToMainMenu(self)
 end
