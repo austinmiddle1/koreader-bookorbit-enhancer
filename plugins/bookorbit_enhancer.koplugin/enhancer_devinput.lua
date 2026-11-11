@@ -45,11 +45,20 @@ local function dispatch(line)
         local bo = require("enhancer_wifisync").ui and require("enhancer_wifisync").ui.bookorbit
         local client = bo and bo.catalog_browser and bo.catalog_browser.client
         if client then
-            for _i, name in ipairs({ "catalogBooks", "catalogSection", "getPluginVersion", "getDashboard" }) do
+            for _i, name in ipairs({ "catalogBooks", "catalogSection", "getPluginVersion", "getDashboard", "catalogBook" }) do
                 client[name] = server == "dead" and function() return nil, "connection refused" end or nil
             end
         end
         logger.info("[enhancer] devinput: server", server, client and "" or "(no open catalog)")
+        return
+    end
+    local book_id = line:match("^book%s+(%d+)")
+    if book_id then
+        -- Emulator only: open a book's page (BookOrbit's loadBookDetail).
+        local bo = require("enhancer_wifisync").ui and require("enhancer_wifisync").ui.bookorbit
+        local catalog = bo and bo.catalog_browser
+        logger.info("[enhancer] devinput: book", book_id, catalog and "" or "(no open catalog)")
+        if catalog then catalog:loadBookDetail(tonumber(book_id)) end
         return
     end
     if line:match("^ondevice") then

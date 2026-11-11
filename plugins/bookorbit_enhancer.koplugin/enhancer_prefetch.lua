@@ -68,6 +68,17 @@ local function run(bo, opts)
     else
         logger.err("[enhancer] prefetch: library copy failed:", copied)
     end
+
+    -- Each book's page (description, formats...) for the offline book page; only new or changed books.
+    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() then
+        local ok_details, filled = pcall(function()
+            local DetailsSync = require("enhancer_details_sync")
+            return DetailsSync.run(client, { alive = alive, account = tostring(client.server_url) .. "|" .. tostring(client.username),
+                limit = (not opts.everything) and DetailsSync.PER_SYNC or nil,
+                progress = function(p) if opts.progress then opts.progress(p) end end })
+        end)
+        if ok_details then result.details = filled else logger.err("[enhancer] prefetch: details failed:", filled) end
+    end
     if opts.covers == false or not alive() then return result end
 
     -- Old versions of covers that have since changed use up cache slots for nothing. Cleaned at

@@ -177,11 +177,33 @@ function Dev.sync(force)
     end)
 end
 
---- verb: "sync" | "syncquick" | "compare"
+--- Fetches a few book details and writes their size and fields to <data dir>/details-probe.txt.
+function Dev.probe()
+    local c = client()
+    if not c then return logger.warn("[enhancer] catalog dev: BookOrbit isn't loaded") end
+    Trapper:wrap(function()
+        local list = server(c, "catalogBooks", { sort = "title", order = "asc", page = 1, size = 5 })
+        local out = {}
+        local started = os.time()
+        for _i, item in ipairs(list and list.items or {}) do
+            local t0 = os.clock()
+            local body = server(c, "catalogBook", item.id)
+            local text = body and rapidjson.encode(body) or "nil"
+            out[#out + 1] = string.format("book %s: %d bytes, %.2fs", tostring(item.id), #text, os.clock() - t0)
+            if _i == 1 and body then out[#out + 1] = text:sub(1, 6000) end
+        end
+        local f = io.open(DataStorage:getDataDir() .. "/details-probe.txt", "w")
+        if f then f:write(table.concat(out, "\n"), "\nwall seconds ", os.time() - started, "\n"); f:close() end
+        logger.info("[enhancer] details probe written")
+    end)
+end
+
+--- verb: "sync" | "syncquick" | "compare" | "probe"
 function Dev.run(verb)
     if verb == "sync" then return Dev.sync(true) end
     if verb == "syncquick" then return Dev.sync(false) end
     if verb == "compare" then return Dev.compare() end
+    if verb == "probe" then return Dev.probe() end
     logger.warn("[enhancer] catalog dev: unknown command", verb)
 end
 

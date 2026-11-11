@@ -84,4 +84,11 @@ function Catalog.answerShelf(section)
     return guarded("shelf", function() return { section = section, items = r:shelf(section) } end)
 end
 
+--- Every book's id and updatedAt ({ { id =, updatedAt = }, ... }), or nil without a catalog.
+function Catalog.versions()
+    local r = reader()
+    if not r then return nil end
+    return guarded("versions", function() return r:versions() end)
+end
+
 return Catalog

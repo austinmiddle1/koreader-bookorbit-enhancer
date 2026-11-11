@@ -19,7 +19,7 @@ local Enhancer = WidgetContainer:extend{
 -- false (its target wasn't found) or throws counts as off; one that returns nothing counts as on.
 local PARTS = {
     ["faster DHCP"] = true, ["menu bar order"] = true, ["wifi join"] = true, ["light sheet"] = true,
-    ["reader panel"] = true, ["offline hooks"] = true, ["plugin hooks"] = true, ["board tiles"] = true,
+    ["reader panel"] = true, ["offline hooks"] = true, ["book page"] = true, ["plugin hooks"] = true, ["board tiles"] = true,
     ["settings page group"] = true,
 }
 
@@ -72,6 +72,7 @@ function Enhancer:init()
     try("light sheet", function() return require("enhancer_light").install() end)
     try("reader panel", function() return require("enhancer_reader_hooks").install() end)
     try("offline hooks", function() return require("enhancer_bookorbit_hooks").install() end)
+    try("book page", function() return require("enhancer_book_page").install(require("bookorbit_catalog")) end)
     try("wifisync attach", function() require("enhancer_wifisync").attach(self.ui) end)
     -- BookOrbit's instance may be created after ours.
     UIManager:nextTick(function()

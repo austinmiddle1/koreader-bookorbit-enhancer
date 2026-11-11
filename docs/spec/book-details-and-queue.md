@@ -1,0 +1,43 @@
+# Book details for every book, and a download queue
+
+**Goal.** Every book in the library opens to its full page offline (description, publisher, pages, language,
+ISBN, genres, formats and sizes, read status), everything on that page works except opening the book, and
+the Download button becomes **Queue download**: the book downloads on a later background sync. Mark as
+read, Want to read and the other status actions work offline and are sent on the next sync.
+
+**What the server gives** (measured on the test server): `GET .../catalog/books/<id>` returns one book's
+page in 4 to 8 KB (about 0.01 s server time), including a "similar books" list, per-file download URLs and
+signed selection tokens. The list endpoints carry none of the description fields, and the bulk manifest has
+files but no description. So details cost one request per book; after the first fill only books whose
+`updatedAt` changed are fetched again.
+
+## Parts, in build order
+
+1. **Details store** (`enhancer_details.lua`, `enhancer_details_plan.lua`): `cache/enhancer/details.sqlite3`,
+   outside the catalog file because the catalog is replaced on every sync. One row per book (id,
+   updatedAt, stripped JSON). Stripped = the page's own fields and each file's id, format, role, size, hash,
+   device path; no download URLs, selection tokens or similar-books list (they expire or are per request,
+   and are never used from the store). Scoped to the account; "Clear library copy" clears it.
+   Filled by `enhancer_details_sync.lua` after the library copy: only books that are new or changed, in
+   batches of 5 per subprocess, at most 150 per background sync (all of them on Download everything),
+   resuming where the last one stopped.
+2. **Offline page.** `loadBookDetail` builds the page from the store when BookOrbit has no cached page
+   and the server can't be reached (offline, or Wi-Fi up with the server down), and shows it as "Offline
+   cache". Online it is unchanged. Such a page is never saved into BookOrbit's own detail cache.
+3. **Queue.** On a book not on the device that is offline, the primary button reads "Queue download"
+   (queued books: "Queued · tap to cancel"). The queue (`enhancer_queue.lua`, in the plugin's settings,
+   per account) holds book id, file id, format, size, title. It runs after the library copy in the
+   background sync, through BookOrbit's own download (`Catalog:downloadFile` with a silent reporter, so the
+   book is linked, `catalog_downloaded_variants` is written and Home sees it on the device): fresh detail
+   first (new selection token), skip if the file exists, free-space check, at most 3 books or 150 MB per
+   sync, battery above 30% or charging, retry with backoff (1, 4, 12 h), drop on 404 or after 5 tries.
+   A queue list in Settings > Offline & library; "N queued" there. Online, Download downloads at once as
+   before.
+4. **Status actions offline.** `Mark as read / unread` and a new `Want to read` row write the catalog row
+   at once (lists and Home follow) and queue the change (`pending_status` per book, last one wins); the
+   background sync sends it with `catalogSetReadStatus`. A server answer that disagrees wins on the next copy.
+
+## Decisions to revisit
+- Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.
+- 150 details per sync, 3 books per sync: both are constants, easy to raise.
+- Similar books are not stored; the page shows its series and author links from the catalog instead.

@@ -190,6 +190,10 @@ local function bookOffline(self, book_id, orig, ...)
         logger.info("[enhancer] hooks: offline, opening the book on this device:", book_id)
         return self:openDownloadedFile(path)
     end
+    -- Every book opens from the details store (its Download button queues the book).
+    local ok_page, shown = pcall(function() return require("enhancer_book_page").show(self, book_id, args[1]) end)
+    if ok_page and shown then return end
+    if not ok_page then logger.err("[enhancer] hooks: book page failed:", shown) end
     return self:showRetry(OFFLINE, function() orig(self, book_id, unpack(args)) end)
 end
 

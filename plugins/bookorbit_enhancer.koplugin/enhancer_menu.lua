@@ -33,6 +33,9 @@ local function lastSyncText()
         if p.phase == "covers" then
             return T(_("Downloading everything… covers %1 of %2"), p.covers or 0, p.total or 0)
         end
+        if p.phase == "details" then
+            return T(_("Downloading everything… book details %1 of %2"), p.done or 0, p.total or 0)
+        end
         return _("Downloading everything… copying the library")
     end
     if st.running then return _("Syncing now…") end

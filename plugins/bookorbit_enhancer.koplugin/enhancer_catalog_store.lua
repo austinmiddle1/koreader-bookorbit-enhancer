@@ -238,6 +238,19 @@ function Reader:meta(key)
     return row and row[1] or nil
 end
 
+--- Every book's id and updatedAt, newest-changed first: { { id =, updatedAt = }, ... } (for the details fill).
+function Reader:versions()
+    local out = {}
+    local stmt = self.conn:prepare("SELECT id, updated_at FROM books ORDER BY updated_at DESC, id")
+    local row = stmt:step()
+    while row do
+        out[#out + 1] = { id = tonumber(row[1]), updatedAt = row[2] }
+        row = stmt:step()
+    end
+    stmt:close()
+    return out
+end
+
 local function scalar(conn, sql, params)
     local stmt = conn:prepare(sql)
     for i, v in ipairs(params or {}) do stmt:bind1(i, v) end
