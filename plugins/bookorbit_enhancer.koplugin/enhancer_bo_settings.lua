@@ -244,7 +244,7 @@ local function body(page, w, embedded)
         MenuUI.row(iw, {
             icon = running and "refresh-cw" or "download",
             label = running and _("Stop downloading") or _("Download everything now"),
-            sub = running and nil or _("Copy the whole library and every cover. Takes a few minutes."),
+            sub = (not running) and _("Copy the whole library and every cover. Takes a few minutes.") or nil,
             sublines = 2, chevron = not running, action = { kind = running and "enh_stop" or "enh_everything" },
         }),
     }

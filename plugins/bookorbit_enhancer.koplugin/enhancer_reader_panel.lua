@@ -339,7 +339,9 @@ local function onAction(page, action)
         page:refresh()
     elseif kind == "aa" or kind == "more" or kind == "brightness" then
         if kind == "brightness" then kind = "light" end
-        page.view = page.view == kind and nil or kind
+        -- The button of the sheet that is up closes it (Aa also closes its font list).
+        local open = page.view == kind or (kind == "aa" and page.view == "fonts")
+        if open then page.view = nil else page.view = kind end
         page:refresh()
     elseif kind == "size" then
         apply(ui, "font_size", "SetFontSize", action.value)
