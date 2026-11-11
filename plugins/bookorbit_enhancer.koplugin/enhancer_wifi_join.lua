@@ -12,6 +12,34 @@ local logger = require("logger")
 
 local Join = {}
 
+-- The channel each network was last connected on. A full scan of every channel takes about 17 s on this Kobo
+-- (it is most of KOReader's "Scanning for networks..."); telling wpa_supplicant which channel to look on
+-- (scan_freq) takes well under a second. Learned from `wpa_cli status` after each connection.
+local function hints()
+    if type(G_reader_settings) ~= "table" then return {} end
+    local store = G_reader_settings:readSetting("bookorbit_enhancer")
+    return store and store.wifi_hints or {}
+end
+
+--- Remembers the channel of the network we are connected to now (call when KOReader reports "connected").
+function Join.remember()
+    local NetworkMgr = require("ui/network/manager")
+    local pipe = io.popen("wpa_cli -i " .. tostring(NetworkMgr.interface or "wlan0") .. " status 2>/dev/null")
+    if not pipe then return end
+    local text = pipe:read("*a") or ""
+    pipe:close()
+    local ssid, freq = text:match("\nssid=([^\n]*)"), tonumber(text:match("freq=(%d+)"))
+    if not (text:find("wpa_state=COMPLETED", 1, true) and ssid and ssid ~= "" and freq) then return end
+    local store = G_reader_settings:readSetting("bookorbit_enhancer") or {}
+    store.wifi_hints = store.wifi_hints or {}
+    if not store.wifi_hints[ssid] or store.wifi_hints[ssid].freq ~= freq then
+        store.wifi_hints[ssid] = { freq = freq }
+        G_reader_settings:saveSetting("bookorbit_enhancer", store)
+        G_reader_settings:flush()
+        logger.info("[enhancer] wifi join: remembered", ssid, "on", freq, "MHz")
+    end
+end
+
 local function addNetwork(NetworkMgr, WpaClient, network)
     local wcli, err = WpaClient.new(NetworkMgr.wpa_supplicant.ctrl_interface)
     if not wcli then return false, err end
@@ -33,6 +61,8 @@ local function addNetwork(NetworkMgr, WpaClient, network)
         reply = wcli:setNetwork(id, "psk", psk)
     end
     if reply == nil or reply == "FAIL" then return fail("key") end
+    local hint = hints()[network.ssid]
+    if hint and hint.freq then wcli:setNetwork(id, "scan_freq", tostring(hint.freq)) end
     wcli:enableNetworkByID(id)
     wcli:close()
     return true
@@ -55,8 +85,12 @@ function Join.addSaved()
         for _i, network in ipairs(configured) do have[network.ssid or ""] = true end
     end
     local added = 0
+    local known = hints()
+    local limited = next(known) ~= nil
     for ssid, network in pairs(data) do
-        if type(network) == "table" and network.password ~= nil and not have[ssid] then
+        -- One network without a channel makes wpa_supplicant scan every channel again, so once any are known
+        -- only the ones with a known channel are added here; the others are left to KOReader's own connect.
+        if type(network) == "table" and network.password ~= nil and not have[ssid] and (not limited or known[ssid]) then
             local entry = { ssid = network.ssid or ssid, password = network.password, psk = network.psk }
             local ok, why = addNetwork(NetworkMgr, WpaClient, entry)
             if ok then added = added + 1 else logger.warn("[enhancer] wifi join: couldn't add", ssid, why) end
@@ -89,6 +123,9 @@ function Join.install()
     if not (Device:isKobo() and type(NetworkMgr.reconnectOrShowNetworkMenu) == "function" and NetworkMgr.wpa_supplicant) then return false end
     local stock = NetworkMgr.reconnectOrShowNetworkMenu
     NetworkMgr.reconnectOrShowNetworkMenu = function(self, complete_callback, interactive)
+        -- Until a connection has taught us the channel (Join.remember), the scan can't be skipped: KOReader's own
+        -- connect runs, and the next one is quick.
+        if next(hints()) == nil then return stock(self, complete_callback, interactive) end
         local started = os.time()
         local ok, ssid = pcall(Join.quick, 20)
         if ok and ssid then

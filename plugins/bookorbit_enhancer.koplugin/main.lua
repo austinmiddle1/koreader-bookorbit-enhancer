@@ -91,7 +91,10 @@ end
 -- Wi-Fi events from anywhere (the Wi-Fi tile, a menu, an app): see WifiSync.noteNetworkEvent.
 for _i, name in ipairs({ "onNetworkConnecting", "onNetworkConnected", "onNetworkDisconnecting", "onNetworkDisconnected" }) do
     Enhancer[name] = function(self)
-        if self.enabled then try("wifisync network event", require("enhancer_wifisync").noteNetworkEvent) end
+        if self.enabled then
+            try("wifisync network event", require("enhancer_wifisync").noteNetworkEvent)
+            if name == "onNetworkConnected" then try("wifi channel", require("enhancer_wifi_join").remember) end
+        end
     end
 end
 
