@@ -9,6 +9,7 @@ shows presets and a custom entry.
 local Config = { KEY = "bookorbit_enhancer", UNLIMITED = 0 }
 
 Config.DEFAULTS = {
+    reader_panel = true,      -- the Kobo-style reading panel instead of KOReader's top and bottom menus
     prefetch_covers = true,   -- download covers during background sync
     prefetch_per_sync = 100,  -- at most this many covers per sync (0 = as many as it can)
     cover_limit = 2000,       -- stop at this many files in the cover cache (0 = no limit)

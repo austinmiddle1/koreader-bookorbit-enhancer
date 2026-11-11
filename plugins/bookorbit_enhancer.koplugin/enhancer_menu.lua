@@ -309,6 +309,14 @@ function Menu.build(enhancer)
                 sub_item_table_func = function() return cacheMenu(enhancer) end,
             },
             {
+                text = _("Reading panel instead of KOReader's menus"),
+                help_text = _("While reading, tapping the top or bottom of the page opens one Kobo-style panel (text size, line spacing, margins, progress) instead of KOReader's two menus. All the stock menus stay one tap away under the ⋯ button."),
+                checked_func = function() return Config.get(settings(), "reader_panel") end,
+                callback = function()
+                    Config.set(settings(), "reader_panel", not Config.get(settings(), "reader_panel"))
+                end,
+            },
+            {
                 text = _("Apply recommended settings"),
                 keep_menu_open = true,
                 callback = function()
