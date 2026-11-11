@@ -1,0 +1,73 @@
+--[[--
+Joins one of KOReader's saved Wi-Fi networks without showing anything.
+
+On this Kobo wpa_supplicant's own config holds no network, so switching the radio on never connects by itself
+(the stock restore script gives up after 15 s, ours after 60). What connects when you tap Wi-Fi in KOReader is
+NetworkMgr:reconnectOrShowNetworkMenu: scan, then add the best saved network (settings/network.lua) to
+wpa_supplicant and enable it. That function and authenticateNetwork put up "Scanning..." and "Authenticating..."
+messages and wait; this does the same steps (ui/network/wpa_supplicant.lua) with no UI and no waiting, because
+enhancer_restore_wifi.sh is already watching for the association and then gets the address.
+--]]
+local logger = require("logger")
+
+local Join = {}
+
+local function addNetwork(NetworkMgr, WpaClient, network)
+    local wcli, err = WpaClient.new(NetworkMgr.wpa_supplicant.ctrl_interface)
+    if not wcli then return false, err end
+    local hex = require("ffi/sha2").bin_to_hex
+    local id, why = wcli:addNetwork()
+    if id == nil then wcli:close(); return false, why end
+    local function fail(message)
+        wcli:removeNetwork(id)
+        wcli:close()
+        return false, message
+    end
+    local reply = wcli:setNetwork(id, "ssid", hex(network.ssid))
+    if reply == nil or reply == "FAIL" then return fail("ssid") end
+    if network.password and #network.password == 0 then
+        reply = wcli:setNetwork(id, "key_mgmt", "NONE")      -- an open network
+    else
+        local psk = network.psk
+        if not psk then psk = hex(require("ffi/crypto").pbkdf2_hmac_sha1(network.password, network.ssid, 4096, 32)) end
+        reply = wcli:setNetwork(id, "psk", psk)
+    end
+    if reply == nil or reply == "FAIL" then return fail("key") end
+    wcli:enableNetworkByID(id)
+    wcli:close()
+    return true
+end
+
+--- One attempt. `tried` (a table kept for the whole connect) remembers which networks were already added, so a
+--- later attempt moves on to the next one. Returns "connected", "joined", "none" or nil (wpa_supplicant isn't
+--- ready yet), then the network's name or the reason.
+function Join.run(tried)
+    tried = tried or {}
+    local NetworkMgr = require("ui/network/manager")
+    local ok_client, WpaClient = pcall(require, "lj-wpaclient/wpaclient")
+    if not ok_client or type(NetworkMgr.getNetworkList) ~= "function" or not NetworkMgr.wpa_supplicant then
+        return "none", "no wpa_supplicant client"
+    end
+    local list, err = NetworkMgr:getNetworkList()
+    if list and #list == 0 then list, err = NetworkMgr:getNetworkList() end  -- the first scan is sometimes empty
+    if not list then return nil, err end
+    for _i, network in ipairs(list) do
+        if network.connected then return "connected", network.ssid end
+    end
+    table.sort(list, function(a, b) return (a.signal_quality or 0) > (b.signal_quality or 0) end)
+    local saved = 0
+    for _i, network in ipairs(list) do
+        if network.password ~= nil then
+            saved = saved + 1
+            if not tried[network.ssid] then
+                tried[network.ssid] = true
+                local added, why = addNetwork(NetworkMgr, WpaClient, network)
+                if added then return "joined", network.ssid end
+                logger.warn("[enhancer] wifi join: couldn't add", network.ssid, why)
+            end
+        end
+    end
+    return "none", saved == 0 and "none of the saved networks is in range" or "all saved networks tried"
+end
+
+return Join

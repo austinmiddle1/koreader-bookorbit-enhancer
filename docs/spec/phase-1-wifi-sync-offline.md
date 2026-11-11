@@ -133,3 +133,12 @@ name like `wifisync` could load another plugin's file.
   book on the device; the slicing is unit-tested).
 - Seen once: right after closing the book, BookOrbit's home tile said "On device 0" until its
   own on-device scan finished. BookOrbit behaviour, not ours.
+
+## Why the quiet connect needs `enhancer_wifi_join.lua`
+
+On the Libra Colour, wpa_supplicant's own config has no network, so `enable-wifi.sh` (and the stock
+`restore-wifi-async.sh`) bring the radio up but nothing ever associates: the device log showed "radio up after
+~4 s, no connection after 60 s" on every background sync. KOReader's own Wi-Fi tap works because
+`NetworkMgr:reconnectOrShowNetworkMenu` scans and adds the best saved network (`settings/network.lua`) to
+wpa_supplicant itself. `enhancer_wifi_join.lua` does that without UI; `enhancer_restore_wifi.sh` still waits
+for the association and gets the address.

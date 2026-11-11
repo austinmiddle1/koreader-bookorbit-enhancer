@@ -255,9 +255,16 @@ local function quietConnect(cycle, on_connected)
     UIManager:broadcastEvent(Event:new("NetworkConnecting"))
     os.execute(string.format("sh '%s' '%s' %d &", script, lfs.currentdir(), CONNECT_SCRIPT_WAIT))
     local started = os.time()
+    local tried, next_join = {}, 4     -- seconds after the start of the first, and every later, attempt to join a saved network
     local function poll()
         if WifiSync.cycle ~= cycle or cycle.connected then return end
         NetworkMgr:queryNetworkState()
+        -- Nothing connects on its own here (see enhancer_wifi_join.lua), so ask for a saved network.
+        if not NetworkMgr.is_connected and os.time() - started >= next_join then
+            next_join = os.time() - started + 6
+            local ok, status, detail = pcall(require("enhancer_wifi_join").run, tried)
+            logger.info("[enhancer] wifisync: join", ok and status or "error", ok and detail or status)
+        end
         if NetworkMgr.is_wifi_on and NetworkMgr.is_connected then
             NetworkMgr.pending_connection = false
             NetworkMgr.wifi_was_on = true
