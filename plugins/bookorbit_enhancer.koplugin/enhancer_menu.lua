@@ -325,6 +325,27 @@ function Menu.build(enhancer)
                 end,
             },
             {
+                text = _("Reset Home layout…"),
+                keep_menu_open = true,
+                callback = function()
+                    UIManager:show(ConfirmBox:new{
+                        text = _("Replace your BookOrbit Home pages with the Enhancer's layout (Home, Insights, Library, Decor)? Your current pages are replaced."),
+                        ok_text = _("Reset"),
+                        ok_callback = function()
+                            local ok, err = pcall(function()
+                                local bo = enhancer.ui.bookorbit
+                                local board = require("enhancer_defaults").board()
+                                bo:applyBoardSetting(bo.catalog_browser, function() return board end)
+                            end)
+                            if ok then say(_("Home layout reset.")) else
+                                logger.err("[enhancer] reset Home layout failed:", err)
+                                say(_("Couldn't reset the Home layout."))
+                            end
+                        end,
+                    })
+                end,
+            },
+            {
                 text = _("Apply recommended settings"),
                 keep_menu_open = true,
                 callback = function()

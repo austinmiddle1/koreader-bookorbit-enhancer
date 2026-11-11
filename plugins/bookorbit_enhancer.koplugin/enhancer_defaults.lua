@@ -5,7 +5,18 @@ the version it arrived in, so a new one is applied without resetting ones you
 have since changed. Bump VERSION when adding one. Plain tables in, so it is
 unit tested with busted (tests/defaults_spec.lua).
 --]]
-local Defaults = { VERSION = 2, KEY = "bookorbit_enhancer" }
+local Defaults = { VERSION = 3, KEY = "bookorbit_enhancer" }
+
+--- A fresh copy of the Enhancer's default Home layout (enhancer_default_board.lua).
+function Defaults.board()
+    local function copy(v)
+        if type(v) ~= "table" then return v end
+        local out = {}
+        for k, x in pairs(v) do out[k] = copy(x) end
+        return out
+    end
+    return copy(require("enhancer_default_board"))
+end
 
 --- reader_settings: G_reader_settings (readSetting/saveSetting/flush).
 --- bo_settings: BookOrbit's settings table (nil if the plugin isn't there).
@@ -37,6 +48,13 @@ function Defaults.apply(reader_settings, bo_settings, force)
     set(2, "catalog_auto_open", bo_settings.catalog_auto_open, "home", function()
         bo_settings.catalog_auto_open = "home"
     end)
+
+    -- The Home layout, on a fresh install only: a board you have already saved is never replaced here
+    -- (Tools > BookOrbit Enhancer > Reset Home layout does that on request).
+    if (force or 3 > applied) and bo_settings.catalog_board == nil then
+        bo_settings.catalog_board = Defaults.board()
+        table.insert(changes, "home layout")
+    end
 
     state.defaults_version = Defaults.VERSION
     reader_settings:saveSetting(Defaults.KEY, state)

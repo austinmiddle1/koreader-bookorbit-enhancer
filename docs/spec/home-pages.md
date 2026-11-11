@@ -87,3 +87,10 @@ Tested on a customised four-page board (saved by stock BookOrbit):
 - Not tested: the first-run starter picker with custom pages, the legacy shelf import with fewer
   than three pages (it is wrapped to skip), landscape, the on-screen keyboard (the emulator never
   showed it; the dev harness typed the name instead), and anything on the Kobo itself.
+
+## Default layout
+
+A fresh install gets the developer's own Home layout (four pages: Home, Insights, Library, Decor on the
+four-column Libra Colour screen), shipped as `enhancer_default_board.lua` and applied once by
+`enhancer_defaults.lua` when no board has been saved yet. A saved board is never replaced automatically;
+Tools > BookOrbit Enhancer > "Reset Home layout…" replaces it on request.
