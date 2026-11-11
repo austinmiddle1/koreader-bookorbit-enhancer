@@ -19,6 +19,7 @@ local function list(account)
 end
 
 local function save() G_reader_settings:flush() end
+Queue.save = save
 
 function Queue.list(account) return list(account) end
 function Queue.has(account, id) return Plan.has(list(account), id) end

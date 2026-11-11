@@ -79,6 +79,12 @@ local function run(bo, opts)
         end)
         if ok_details then result.details = filled else logger.err("[enhancer] prefetch: details failed:", filled) end
     end
+
+    -- Books queued from their pages while offline (only when the server answered just now).
+    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() then
+        local ok_queue, ran = pcall(function() return require("enhancer_queue_run").run(bo, client, { alive = alive, progress = opts.progress }) end)
+        if ok_queue then result.queue = ran else logger.err("[enhancer] prefetch: queue failed:", ran) end
+    end
     if opts.covers == false or not alive() then return result end
 
     -- Old versions of covers that have since changed use up cache slots for nothing. Cleaned at
