@@ -13,6 +13,7 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - BookOrbit home page works offline: no Wi-Fi prompts when the answer is on the device, and
   "On device" always opens.
 - Modular home pages: add, delete, rename, reorder (spec: `docs/spec/home-pages.md`).
+- Offline cache and settings menu: Series/Authors/Shelves saved, covers fetched during sync (spec: `docs/spec/offline-cache-and-settings.md`).
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
@@ -46,7 +47,12 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 - `scripts/emu-stop.sh` — stop the emulator.
 - `scripts/lint.sh [files]` — luacheck (Lua 5.1 build in ~/.luarocks) with KOReader's config.
 - `~/.luarocks/bin/busted tests/` — unit tests (pure-Lua modules only, run from the repo root).
-- TODO: `scripts/deploy.sh`, `scripts/pull-log.sh`.
+- `scripts/deploy.sh` — lint, test, then copy the plugin (and `patches/*.lua`) to the Kobo over SSH.
+  `--usb [DIR]` for a USB-mounted Kobo, `--backup` first saves its settings/history/plugins to `backups/`,
+  `--check` tests the connection, `-n` is a dry run. Needs `KOBO_HOST` (env or git-ignored `local.env`);
+  see `scripts/lib-kobo.sh`. Restart KOReader on the Kobo afterwards. Don't run it unless asked: it
+  changes the user's device.
+- `scripts/pull-log.sh [-n N | --all]` — copy the Kobo's `crash.log` to `logs/kobo-crash.log` and show our lines.
 
 shot/tap go through `enhancer_devinput.lua` (enabled only by `BOE_DEV_INPUT`, set in emu.sh):
 xdotool clicks don't reach XWayland apps on Hyprland, and window grabs come back stale.

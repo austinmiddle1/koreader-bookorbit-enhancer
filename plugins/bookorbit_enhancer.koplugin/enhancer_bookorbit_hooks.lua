@@ -8,6 +8,7 @@ covers every caller.
 local NetworkMgr = require("ui/network/manager")
 local logger = require("logger")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local Hooks = { installed = false, plugin_installed = false }
 
@@ -42,6 +43,68 @@ local function guarded(name, orig, fn)
 end
 
 local read_depth = 0
+
+-- ------------------------------------------------------- saved sections
+-- BookOrbit saves book lists for offline use but not Series, Authors,
+-- Collections or SmartScopes. We save them in the same store (keyed by account +
+-- section + request) and serve them when offline.
+--
+-- fetch() only gets a label and a closure, so loadSection / loadShelves leave a
+-- note on the catalog saying which request comes next; fetch matches it by its
+-- exact label and builds the key then (the request's size only exists by then).
+local function listCache()
+    local ok, ListCache = pcall(require, "bookorbit_list_cache")
+    return ok and ListCache or nil
+end
+
+local function accountOf(self)
+    local client = self.client or {}
+    return tostring(client.server_url) .. "|" .. tostring(client.username)
+end
+
+-- The saved-list query for the request this fetch is, or nil if it isn't one we save.
+local function sectionQuery(self, text)
+    local req = self._enh_req
+    if not req or text ~= req.text then return nil end
+    if req.kind == "section" then
+        self._enh_req = nil
+        local ok, params = pcall(self.listSectionParams, self, req.section, req.opts)
+        if not ok then return nil end
+        local query = { _section = req.section }
+        for k, v in pairs(params) do query[k] = v end
+        return query
+    end
+    -- shelves: three fetches with one label, one per section, in order
+    req.n = req.n + 1
+    local section = req.sections[req.n]
+    if req.n >= #req.sections then self._enh_req = nil end
+    return section and { _section = section } or nil
+end
+
+local function savedSection(self, query)
+    local ListCache = listCache()
+    if not ListCache then return nil end
+    local ok, saved = pcall(function() return ListCache.get(ListCache.key(accountOf(self), query)) end)
+    return ok and saved and saved.body or nil
+end
+
+local function saveSection(self, query, body)
+    local ListCache = listCache()
+    if not ListCache then return end
+    pcall(function() ListCache.put(ListCache.key(accountOf(self), query), body) end)
+    -- The page size depends on the screen and the view; the background sync needs it to
+    -- ask for pages under the same keys the list will use.
+    if query.size and (query._section == "series" or query._section == "authors") then
+        pcall(function()
+            local st = require("enhancer_config").store(G_reader_settings)
+            st.section_sizes = st.section_sizes or {}
+            if st.section_sizes[query._section] ~= query.size then
+                st.section_sizes[query._section] = query.size
+                G_reader_settings:flush()
+            end
+        end)
+    end
+end
 
 -- ------------------------------------------------------------ On device
 local function localOnDeviceBooks(self, ids_csv)
@@ -121,11 +184,43 @@ local function install(Catalog)
     -- Offline, never touch the network: callers fall back to saved pages.
     wrap(Catalog, "fetch", function(orig)
         return function(self, text, fn, opts)
+            local query = self._enh_req and sectionQuery(self, text) or nil
             if offline() then
+                local saved = query and savedSection(self, query)
+                if saved then
+                    logger.info("[enhancer] hooks: offline, showing the saved", query._section, "list")
+                    return saved
+                end
+                if query then
+                    local ListCache = listCache()
+                    logger.info("[enhancer] hooks: no saved page for", ListCache and ListCache.key("", query) or "?")
+                end
                 logger.dbg("[enhancer] hooks: offline fetch short-circuited:", text)
                 return nil, OFFLINE
             end
-            return orig(self, text, fn, opts)
+            local body, err, errbody = orig(self, text, fn, opts)
+            if query and type(body) == "table" and not err then saveSection(self, query, body) end
+            return body, err, errbody
+        end
+    end)
+
+    wrap(Catalog, "loadSection", function(orig)
+        return function(self, section, opts)
+            opts = opts or {}
+            if section == "authors" or section == "series" then
+                local ok, title = pcall(self.titleForSection, self, section)
+                if ok then
+                    self._enh_req = { kind = "section", section = section, opts = opts, text = T(_("Opening %1…"), title) }
+                end
+            end
+            return orig(self, section, opts)
+        end
+    end)
+    wrap(Catalog, "loadShelves", function(orig)
+        return function(self, opts)
+            self._enh_req = { kind = "shelves", n = 0, text = _("Opening shelves…"),
+                sections = { "libraries", "collections", "smart-scopes" } }
+            return orig(self, opts)
         end
     end)
 
@@ -151,6 +246,25 @@ local function install(Catalog)
             return orig(self, err, retry_fn)
         end
     end)
+
+    -- How many saved list pages BookOrbit keeps (it prunes at ListCache.MAX, read at
+    -- prune time), and the .old backup KOReader leaves beside each page it saves over:
+    -- BookOrbit's pruning never looks at those, so they would pile up.
+    local ListCache = listCache()
+    if ListCache then
+        Hooks.applySavedListsMax()
+        -- BookOrbit's put scans the whole folder on every save to prune it, which is slow with
+        -- hundreds of saved lists. Ours writes the same file and prunes every few saves.
+        local orig_put = ListCache.put
+        local puts = 0
+        ListCache.put = function(key, body, now)
+            local Tools = require("enhancer_cache_tools")
+            local ok_write, wrote = pcall(Tools.writeList, key, body, now)
+            if not (ok_write and wrote) then return orig_put(key, body, now) end
+            puts = puts + 1
+            if puts % 20 == 0 then pcall(Tools.pruneLists, ListCache.MAX) end
+        end
+    end
 
     -- BookOrbit learns the server's capabilities once per session, in memory.
     -- They change the list request (and so the saved page's key), so after a
@@ -238,6 +352,52 @@ local function install(Catalog)
     end)
 end
 
+-- Called at install and when the menu changes the setting.
+function Hooks.applySavedListsMax()
+    local ListCache = listCache()
+    if not ListCache then return end
+    local Config = require("enhancer_config")
+    ListCache.MAX = Config.effective(Config.store(G_reader_settings), "saved_lists_max")
+end
+
+-- BookOrbit trims its cover folder to the newest 600 files (and 900 as a hard cap) whenever its
+-- catalog has written covers; those numbers are constants inside its code. Our cover limit can be
+-- far higher, so set them from it (a little above, since author portraits share the folder).
+local COVER_HEADROOM = 100
+function Hooks.applyCoverLimit()
+    local ok, Catalog = pcall(require, "bookorbit_catalog")
+    if not ok or type(Catalog) ~= "table" then return false end
+    local Config = require("enhancer_config")
+    local limit = Config.effective(Config.store(G_reader_settings), "cover_limit")
+    local soft = limit == math.huge and math.huge or limit + COVER_HEADROOM
+    local hard = limit == math.huge and math.huge or limit + COVER_HEADROOM + 300
+    local found = 0
+    for _i, name in ipairs({ "pruneThumbnailCache", "maybePruneThumbnailCache" }) do
+        local fn = Catalog[name]
+        if type(fn) == "function" then
+            local index = 1
+            while true do
+                local upvalue = debug.getupvalue(fn, index)
+                if not upvalue then break end
+                if upvalue == "THUMBNAIL_CACHE_MAX_FILES" then
+                    debug.setupvalue(fn, index, soft)
+                    found = found + 1
+                elseif upvalue == "THUMBNAIL_CACHE_HARD_FILES" then
+                    debug.setupvalue(fn, index, hard)
+                    found = found + 1
+                end
+                index = index + 1
+            end
+        end
+    end
+    if found == 0 then
+        logger.warn("[enhancer] hooks: BookOrbit's cover cap not found; covers stay trimmed to its own 600")
+        return false
+    end
+    logger.info("[enhancer] hooks: BookOrbit's cover cap set to", soft)
+    return true
+end
+
 function Hooks.install()
     if Hooks.installed then return true end
     local ok, Catalog = pcall(require, "bookorbit_catalog")
@@ -251,6 +411,7 @@ function Hooks.install()
         return false
     end
     Hooks.installed = true
+    pcall(Hooks.applyCoverLimit)
     logger.info("[enhancer] hooks: installed on BookOrbitCatalog")
     local ok_pages, err_pages = pcall(function() require("enhancer_board_pages").install(Catalog) end)
     if not ok_pages then logger.err("[enhancer] hooks: home pages install failed:", err_pages) end

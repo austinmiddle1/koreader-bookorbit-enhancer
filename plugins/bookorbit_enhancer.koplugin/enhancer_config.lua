@@ -1,0 +1,79 @@
+--[[--
+Settings for the offline cache: defaults, the choices the menu offers, and
+validated get/set. Plain tables in (the plugin's own settings table), so it is
+unit tested with busted (tests/config_spec.lua).
+
+The three limits take any whole number in their range, or 0 for "no limit". The menu
+shows presets and a custom entry.
+--]]
+local Config = { KEY = "bookorbit_enhancer", UNLIMITED = 0 }
+
+Config.DEFAULTS = {
+    prefetch_covers = true,   -- download covers and lists during background sync
+    prefetch_per_sync = 100,  -- at most this many covers per sync (0 = as many as it can)
+    cover_limit = 2000,       -- stop at this many files in the cover cache (0 = no limit)
+    saved_lists_max = 5000,   -- saved list pages BookOrbit keeps (0 = no limit)
+}
+
+Config.RANGES = {
+    prefetch_per_sync = { min = 10, max = 5000 },
+    cover_limit = { min = 100, max = 100000 },
+    saved_lists_max = { min = 100, max = 100000 },
+}
+
+-- What the menu lists (a custom number is always possible, and "no limit").
+Config.PRESETS = {
+    prefetch_per_sync = { 50, 100, 250, 500, 1000 },
+    cover_limit = { 600, 1000, 2000, 5000, 10000 },
+    saved_lists_max = { 1000, 2500, 5000, 10000 },
+}
+
+local function allowed(key, value)
+    local range = Config.RANGES[key]
+    if not range then return type(value) == type(Config.DEFAULTS[key]) end
+    if type(value) ~= "number" or value ~= math.floor(value) then return false end
+    return value == Config.UNLIMITED or (value >= range.min and value <= range.max)
+end
+
+--- The setting's value (0 = no limit), or its default if unset or not valid.
+function Config.get(settings, key)
+    local value = settings and settings[key]
+    if value ~= nil and allowed(key, value) then return value end
+    return Config.DEFAULTS[key]
+end
+
+--- The value to compare against: math.huge for "no limit".
+function Config.effective(settings, key)
+    local value = Config.get(settings, key)
+    if value == Config.UNLIMITED then return math.huge end
+    return value
+end
+
+--- Sets a value if it's allowed. Returns true, or false and a reason.
+function Config.set(settings, key, value)
+    if Config.DEFAULTS[key] == nil then return false, "unknown" end
+    if not allowed(key, value) then return false, "invalid" end
+    settings[key] = value
+    return true
+end
+
+--- Whether `value` is one of the presets (so the menu can mark "Custom" otherwise).
+function Config.isPreset(key, value)
+    for _i, p in ipairs(Config.PRESETS[key] or {}) do
+        if p == value then return true end
+    end
+    return false
+end
+
+--- The plugin's settings table inside `reader_settings` (G_reader_settings), created
+--- and saved on first use so every caller shares one table.
+function Config.store(reader_settings)
+    local s = reader_settings:readSetting(Config.KEY)
+    if not s then
+        s = {}
+        reader_settings:saveSetting(Config.KEY, s)
+    end
+    return s
+end
+
+return Config
