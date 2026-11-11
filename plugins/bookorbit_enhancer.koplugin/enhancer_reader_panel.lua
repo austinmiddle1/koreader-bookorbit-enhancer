@@ -145,13 +145,21 @@ local function build(page, sw, sh)
     -- ---- top bar
     local top_h = px(64)
     local back = MenuUI.iconButton("chevron-left", { kind = "library" }, { size = 26, sw = 2.25 })
-    local sun = MenuUI.iconButton("sun", { kind = "brightness" }, { size = 22 })
-    -- Like the other buttons: no outline. Open, it is filled, so you can see which sheet is up.
+    -- Every button looks alike; the one whose sheet is open gets a short bar under it, nothing else.
+    local function mark(button, on)
+        if not on then return button end
+        local size = button:getSize()
+        local bar_w, bar_h = px(20), math.max(2, px(3))
+        return BoardUI.overlay(size.w, size.h, {
+            { widget = button },
+            { widget = BoardUI.rect(bar_w, bar_h, INK.black, math.floor(bar_h / 2)), x = math.floor((size.w - bar_w) / 2), y = size.h - px(7) },
+        })
+    end
+    local sun = mark(MenuUI.iconButton("sun", { kind = "brightness" }, { size = 22 }), page.view == "light")
     local aa_w, aa_h = px(44), px(44)
-    local aa_on = page.view == "aa"
-    local aa_label = hstack({ w = aa_w, h = aa_h }, { flex(0), text("Aa", { s = 18, b = true, col = aa_on and INK.white or INK.black }), flex(0) })
-    local aa = BoardUI.hit(aa_on and BoardUI.box({ w = aa_w, h = aa_h, radius = px(10), bg = INK.black }, aa_label) or aa_label, { kind = "aa" })
-    local more = MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 })
+    local aa = mark(BoardUI.hit(hstack({ w = aa_w, h = aa_h }, { flex(0), text("Aa", { s = 18, b = true }), flex(0) }), { kind = "aa" }),
+        page.view == "aa" or page.view == "fonts")
+    local more = mark(MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 }), page.view == "more")
     local search = MenuUI.iconButton("search", { kind = "search" }, { size = 22 })
     local right_w = search:getSize().w + sun:getSize().w + aa_w + more:getSize().w
     local title_w = sw - mx - back:getSize().w - right_w - mx
