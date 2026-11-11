@@ -37,6 +37,14 @@ files but no description. So details cost one request per book; after the first 
    at once (lists and Home follow) and queue the change (`pending_status` per book, last one wins); the
    background sync sends it with `catalogSetReadStatus`. A server answer that disagrees wins on the next copy.
 
+## What is built (all four parts)
+Files: `enhancer_details*.lua` (store, fill), `enhancer_book_page.lua` (page wraps), `enhancer_queue*.lua`
+(storage, rules, runner), `enhancer_status_sync.lua`. Health part "book page". Settings > Offline & library
+shows "N books to download" (tap: list, Clear queue) and "N status changes". Emulator verb: `book <id>`.
+Offline, a page from the store has no Download options row; the star rating says "Ratings need Wi-Fi"
+(no offline queue for it yet); Mark as read / Want to read / the status sheet are queued. A change still
+waiting is written into every new library copy, so it never flips back before it is sent.
+
 ## Decisions to revisit
 - Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.
 - 150 details per sync, 3 books per sync: both are constants, easy to raise.

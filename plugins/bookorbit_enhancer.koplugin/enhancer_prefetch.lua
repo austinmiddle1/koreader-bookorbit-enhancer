@@ -56,6 +56,11 @@ local function run(bo, opts)
 
     local function alive() return not opts.is_alive or opts.is_alive() end
 
+    local account = tostring(client.server_url) .. "|" .. tostring(client.username)
+    -- Read-status changes made offline go first: the new library copy would otherwise bring back the old status.
+    local StatusSync = require("enhancer_status_sync")
+    pcall(StatusSync.flush, client, account, alive)
+
     -- The library copy that answers lists and search offline; cheap when nothing changed.
     local ok_catalog, copied = pcall(function()
         return require("enhancer_catalog_sync").run(client, { alive = alive, force = true,  -- every sync, not only when something seems to have changed
@@ -63,6 +68,7 @@ local function run(bo, opts)
             progress = function() if opts.progress then opts.progress{ phase = "catalog" } end end })
     end)
     if ok_catalog then
+        pcall(StatusSync.reapply, account)
         result.catalog = copied
         if copied.error then logger.warn("[enhancer] prefetch: library copy:", copied.error) end
     else

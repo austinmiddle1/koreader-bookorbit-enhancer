@@ -38,6 +38,32 @@ function Queue.remove(account, id)
     return removed
 end
 
+-- Read-status changes made offline, sent on the next sync: { [book_id] = status } per account, the last
+-- change to a book wins.
+local function statuses(account)
+    local s = settings()
+    s.pending_status = type(s.pending_status) == "table" and s.pending_status or {}
+    s.pending_status[account] = type(s.pending_status[account]) == "table" and s.pending_status[account] or {}
+    return s.pending_status[account]
+end
+
+function Queue.setStatus(account, book_id, status)
+    statuses(account)[tostring(book_id)] = status
+    save()
+end
+
+--- { [book_id (string)] = status } (the table itself: do not keep it across a flush).
+function Queue.pendingStatuses(account) return statuses(account) end
+
+function Queue.clearStatus(account, book_id, status)
+    local map = statuses(account)
+    -- Only if it is still the change that was sent (the person may have changed it again meanwhile).
+    if map[tostring(book_id)] == status then
+        map[tostring(book_id)] = nil
+        save()
+    end
+end
+
 function Queue.clear(account)
     local s = settings()
     if s.queue then s.queue[account] = nil end
@@ -47,6 +73,7 @@ end
 --- Forgets every account's queue ("Clear library copy").
 function Queue.clearAll()
     settings().queue = nil
+    settings().pending_status = nil
     save()
 end
 

@@ -233,6 +233,24 @@ local function body(page, w, embedded)
     local running = status.running
     local lib = require("enhancer_cache_tools").catalogStats()
     local util = require("util")
+    -- Books queued for download and read-status changes waiting for the next sync.
+    local queue_row = false
+    pcall(function()
+        local Queue = require("enhancer_queue")
+        local client = page.catalog and page.catalog.client or {}
+        local account = tostring(client.server_url) .. "|" .. tostring(client.username)
+        local summary = Queue.Plan.summary(Queue.list(account))
+        local changes = 0
+        for _k in pairs(Queue.pendingStatuses(account)) do changes = changes + 1 end
+        if summary.count > 0 or changes > 0 then
+            local parts = {}
+            if summary.count > 0 then parts[#parts + 1] = summary.count == 1 and _("1 book to download") or T(_("%1 books to download"), summary.count) end
+            if changes > 0 then parts[#parts + 1] = changes == 1 and _("1 status change") or T(_("%1 status changes"), changes) end
+            queue_row = MenuUI.row(iw, { icon = "clock", label = table.concat(parts, " · "),
+                sub = summary.count > 0 and T(_("%1 · sent on the next sync"), util.getFriendlySize(summary.bytes) or "0 B") or _("Sent on the next sync"),
+                sublines = 2, h = 52, chevron = summary.count > 0, action = summary.count > 0 and { kind = "enh_queue" } or nil })
+        end
+    end)
     local library = {
         MenuUI.row(iw, {
             icon = "download",
@@ -241,6 +259,7 @@ local function body(page, w, embedded)
                 or _("Run a sync or Download everything"),
         }),
         MenuUI.row(iw, { icon = "refresh-cw", label = EnhancerMenu.lastSyncText(), sublines = 2, h = 52 }),
+        queue_row,
         MenuUI.row(iw, {
             icon = running and "refresh-cw" or "download",
             label = running and _("Stop downloading") or _("Download everything now"),
@@ -339,6 +358,18 @@ local function handle(page, action)
             if not fine then logger.err("[enhancer] settings page: Home layout reset failed:", err) end
             page:refresh()
         end)
+    elseif kind == "enh_queue" then
+        local client = page.catalog and page.catalog.client or {}
+        local account = tostring(client.server_url) .. "|" .. tostring(client.username)
+        local Queue = require("enhancer_queue")
+        local lines = {}
+        for i, entry in ipairs(Queue.list(account)) do
+            if i > 8 then lines[#lines + 1] = T(_("and %1 more"), #Queue.list(account) - 8); break end
+            lines[#lines + 1] = entry.title or tostring(entry.id)
+        end
+        require("bookorbit_dialog_ui").confirm{ title = _("Download queue"),
+            text = table.concat(lines, "\n") .. "\n\n" .. _("These download on the next sync."),
+            ok_label = _("Clear queue"), on_ok = function() Queue.clear(account); page:refresh() end }
     elseif kind == "enh_exit" then
         openExitPage(page.plugin, page.catalog)
     elseif kind == "enh_everything" then

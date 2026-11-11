@@ -13,6 +13,10 @@ as the home screen. KOReader and the BookOrbit plugin stay unmodified.
   instead of all of them (a few seconds instead of about 30), for manual connects too.
 - **Offline library.** One small SQLite copy of the library answers the Library, Series, Authors, shelves,
   On device and search screens with no connection, in the server's own order.
+- **Every book opens offline.** Each book's page (description, pages, formats, status) is kept on the device,
+  so books not on the Kobo open too; their Download button becomes **Queue download**, and the queue downloads
+  on a later background sync. Mark as read, Want to read and the other statuses work offline and are sent on
+  the next sync.
 - **BookOrbit as home**, at startup and after closing a book, with pages you can add, delete, rename and
   reorder, a default layout, and tiles that all share one style.
 - **Reading panel.** Tapping the top or bottom of a book opens one Kobo-style panel in place of KOReader's

@@ -119,6 +119,36 @@ function BookPage.install(Catalog)
         end
     end) and fine
 
+    -- Read status offline (or with the server not answering): written into the library copy now and sent by the
+    -- next sync. Every status in BookOrbit's UI (the menu rows, the status sheet) goes through this one function.
+    fine = wrap(Catalog, "applyReadStatus", function(orig)
+        return function(self, detail, status)
+            local NetworkMgr = require("ui/network/manager")
+            if NetworkMgr:isConnected() and not (detail and detail._enh_offline) then return orig(self, detail, status) end
+            local ok, err = pcall(function()
+                local Toast = require("bookorbit_toast")
+                require("enhancer_queue").setStatus(accountOf(self), detail.id, status)
+                require("enhancer_catalog").close()  -- the read-only handle would lock the write
+                require("enhancer_catalog_store").setReadStatus(detail.id, status)
+                detail.readStatus = status
+                self:markStackDirty()
+                self:updateVisibleBookSummary(detail)
+                self:refreshDetailView()
+                Toast.show(T(_("Marked %1 · sent on the next sync"), DetailData.statusLabel(status)))
+            end)
+            if not ok then logger.err("[enhancer] book page: offline status failed:", err) end
+        end
+    end) and fine
+
+    -- A rating needs the server (no offline queue for it yet): say so instead of asking for Wi-Fi.
+    fine = wrap(Catalog, "applyRating", function(orig)
+        return function(self, detail, rating)
+            local NetworkMgr = require("ui/network/manager")
+            if NetworkMgr:isConnected() and not (detail and detail._enh_offline) then return orig(self, detail, rating) end
+            require("bookorbit_toast").show(_("Ratings need Wi-Fi"), { icon = "cloud-off" })
+        end
+    end) and fine
+
     -- A page built from the store isn't BookOrbit's own saved page.
     fine = wrap(Catalog, "cacheBookDetail", function(orig)
         return function(self, detail, ...)
@@ -131,6 +161,10 @@ function BookPage.install(Catalog)
     fine = wrap(Catalog, "detailMenuItems", function(orig)
         return function(self, d, detail, ...)
             local items = orig(self, d, detail, ...)
+            -- "Want to read" next to "Mark as read" (the status sheet has it too, but a menu row is quicker).
+            if d and d.status ~= "want_to_read" and d.status ~= "read" and d.status ~= "reading" then
+                table.insert(items, 2, { icon = "bookmark", label = _("Want to read"), action = { kind = "status", value = "want_to_read" } })
+            end
             if detail and detail._enh_offline then
                 local kept = {}
                 for _i, item in ipairs(items) do

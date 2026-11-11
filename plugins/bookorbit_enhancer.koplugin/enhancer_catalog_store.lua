@@ -206,6 +206,26 @@ function Store.updateProgress(items)
     return changed
 end
 
+--- Sets one book's read status in the copy (an offline change): its blob and its read bucket. Returns true if the
+--- book was found.
+function Store.setReadStatus(book_id, status)
+    if lfs.attributes(Store.path(), "mode") ~= "file" then return false end
+    local ok, conn = pcall(SQ3.open, Store.path(), "rw")
+    if not ok then return false end
+    local row = conn:prepare("SELECT blob FROM books WHERE id = ?"):bind(tonumber(book_id)):step()
+    local found = false
+    if row then
+        local good, item = pcall(dec, row[1])
+        if good and type(item) == "table" then
+            item.readStatus = status
+            conn:prepare("UPDATE books SET blob = ?, read_bucket = ? WHERE id = ?"):bind(enc(item), Plan.readBucket(status), tonumber(book_id)):step()
+            found = true
+        end
+    end
+    conn:close()
+    return found
+end
+
 -- ================================================================ reader
 local Reader = {}
 Reader.__index = Reader

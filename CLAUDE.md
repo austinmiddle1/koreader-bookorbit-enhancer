@@ -18,7 +18,9 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - Emulator dev commands via the devinput file: `catalog sync|syncquick|compare`, `net off|force|on`,
   `cycle` / `cycle all` (background sync / Download everything), `server dead|live`.
 
-Next topic (to discuss before building): per-book details and opening unsaved books, `docs/next-topics.md`.
+- Book details for every book, offline book page with "Queue download", download queue run by the sync, offline
+  read-status changes (`book-details-and-queue.md`): `enhancer_details*.lua`, `enhancer_book_page.lua`,
+  `enhancer_queue*.lua`, `enhancer_status_sync.lua`. Emulator verb `book <id>` opens a book's page.
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 

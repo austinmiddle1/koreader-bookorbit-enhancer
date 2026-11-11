@@ -84,7 +84,6 @@ function Tools.clearCatalog()
     end
     local Details = require("enhancer_details")
     Details.clear()
-    pcall(function() require("enhancer_queue").clearAll() end)
     n = n + 1
     n = n + removeAll(files(Tools.listDir(), "%.lua$")) + removeAll(files(Tools.listDir(), "%.old$"))
     logger.info("[enhancer] cache: cleared the library copy and saved lists")
