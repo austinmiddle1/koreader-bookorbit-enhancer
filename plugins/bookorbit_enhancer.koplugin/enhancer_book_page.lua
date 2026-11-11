@@ -12,6 +12,9 @@ local T = require("ffi/util").template
 
 local BookPage = { installed = false }
 
+--- The feature's switch (and the offline library it needs), read each time: changes apply at once.
+function BookPage.enabled() return require("enhancer_features").on("feat_book_pages") end
+
 local function accountOf(catalog)
     local client = catalog.client or {}
     return tostring(client.server_url) .. "|" .. tostring(client.username)
@@ -20,6 +23,7 @@ end
 --- A detail table for the page from the store (nil if the book isn't stored or the store is another account's):
 --- the stored page, with the fresher status and progress from the library copy.
 function BookPage.detailFor(catalog, book_id)
+    if not BookPage.enabled() then return nil end
     local Details = require("enhancer_details")
     if not Details.belongsTo(accountOf(catalog)) then return nil end
     local stored = Details.get(book_id)
@@ -42,6 +46,7 @@ end
 
 --- True if the store can answer for this catalog's account (books may then open from their lists offline).
 function BookPage.available(catalog)
+    if not BookPage.enabled() then return false end
     local ok, yes = pcall(function() return require("enhancer_details").belongsTo(accountOf(catalog)) end)
     return ok and yes == true
 end
@@ -105,6 +110,7 @@ end
 
 --- Shows the page from the store. Returns false if the book isn't stored.
 function BookPage.show(catalog, book_id, opts)
+    if not BookPage.enabled() then return false end
     local detail = BookPage.detailFor(catalog, book_id)
     if not detail then return false end
     opts = opts or {}
@@ -116,7 +122,7 @@ end
 -- The queue action on the primary button, from the page's model d (BookOrbit's DetailData.build result).
 local function queueButton(catalog, d, detail)
     local p = d.primary
-    if not p or d.on_device or not detail or detail.id == nil then return end
+    if not BookPage.enabled() or not p or d.on_device or not detail or detail.id == nil then return end
     -- "offline": no Wi-Fi. "download" on a page from the store: Wi-Fi is up but the server didn't answer.
     -- With the server answering, Download works at once, as in BookOrbit.
     if not (p.kind == "offline" or (p.kind == "download" and detail._enh_offline)) then return end
@@ -188,7 +194,7 @@ function BookPage.install(Catalog)
     fine = wrap(Catalog, "applyReadStatus", function(orig)
         return function(self, detail, status)
             local NetworkMgr = require("ui/network/manager")
-            if NetworkMgr:isConnected() and not (detail and detail._enh_offline) then return orig(self, detail, status) end
+            if not BookPage.enabled() or (NetworkMgr:isConnected() and not (detail and detail._enh_offline)) then return orig(self, detail, status) end
             local ok, err = pcall(function()
                 local Toast = require("bookorbit_toast")
                 require("enhancer_queue").setStatus(accountOf(self), detail.id, status)
@@ -208,7 +214,7 @@ function BookPage.install(Catalog)
     fine = wrap(Catalog, "applyRating", function(orig)
         return function(self, detail, rating)
             local NetworkMgr = require("ui/network/manager")
-            if NetworkMgr:isConnected() and not (detail and detail._enh_offline) then return orig(self, detail, rating) end
+            if not BookPage.enabled() or (NetworkMgr:isConnected() and not (detail and detail._enh_offline)) then return orig(self, detail, rating) end
             local ok, err = pcall(function()
                 local Toast = require("bookorbit_toast")
                 require("enhancer_queue").setRating(accountOf(self), detail.id, rating)
@@ -248,7 +254,7 @@ function BookPage.install(Catalog)
         return function(self, d, detail, ...)
             local items = orig(self, d, detail, ...)
             -- "Want to read" next to "Mark as read" (the status sheet has it too, but a menu row is quicker).
-            if d and d.status ~= "want_to_read" and d.status ~= "read" and d.status ~= "reading" then
+            if BookPage.enabled() and d and d.status ~= "want_to_read" and d.status ~= "read" and d.status ~= "reading" then
                 table.insert(items, 2, { icon = "bookmark", label = _("Want to read"), action = { kind = "status", value = "want_to_read" } })
             end
             if detail and detail._enh_offline then

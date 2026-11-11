@@ -218,6 +218,7 @@ function Light.install()
     if type(Device.showLightDialog) ~= "function" or not Device:hasFrontlight() then return false end
     local stock = Device.showLightDialog
     Device.showLightDialog = function(self, ...)
+        if not require("enhancer_features").on("feat_light") then return stock(self, ...) end
         local ok, opened = pcall(Light.open)
         if ok and opened then return end
         if not ok then logger.err("[enhancer] light sheet failed, using the stock dialog:", opened) end

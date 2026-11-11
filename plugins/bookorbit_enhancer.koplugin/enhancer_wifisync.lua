@@ -146,6 +146,7 @@ local function startPrefetch(cycle, bo)
             covers = cycle.everything or Config.get(s, "prefetch_covers"),
             limit = Config.effective(s, "cover_limit"),
             everything = cycle.everything,
+            queue_only = cycle.queue_only,
             is_alive = function() return WifiSync.cycle == cycle and not cycle.cancelled end,
             progress = function(p) if WifiSync.cycle == cycle then WifiSync.progress = p end end,
         }, function(result)
@@ -178,7 +179,7 @@ end
 function WifiSync._pollIdle(cycle)
     if WifiSync.cycle ~= cycle then return end
     -- However it got here, Wi-Fi doesn't stay on past this.
-    local prefetch_cap = cycle.everything and EVERYTHING_TIMEOUT or PREFETCH_TIMEOUT
+    local prefetch_cap = (cycle.everything or cycle.queue_only) and EVERYTHING_TIMEOUT or PREFETCH_TIMEOUT
     if os.time() - cycle.started > SYNC_TIMEOUT + prefetch_cap then
         return finish(cycle, cycle.sweep_done and cycle.sweep_err == nil, "overall_timeout")
     end
@@ -313,9 +314,9 @@ local function connect(cycle)
     UIManager:scheduleIn(CONNECT_TIMEOUT, WifiSync._connectTimeout, cycle)
 end
 
-local function start(action, everything)
+local function start(action, everything, queue_only)
     WifiSync.cycle_seq = WifiSync.cycle_seq + 1
-    local cycle = { id = WifiSync.cycle_seq, started = os.time(), everything = everything or nil }
+    local cycle = { id = WifiSync.cycle_seq, started = os.time(), everything = everything or nil, queue_only = queue_only or nil }
     WifiSync.progress = nil
     WifiSync.cycle = cycle
     logger.info("[enhancer] wifisync: cycle", cycle.id, "start:", action)
@@ -329,7 +330,7 @@ local function start(action, everything)
 end
 
 -- ------------------------------------------------------------- scheduling
-function WifiSync.tick(force, everything)
+function WifiSync.tick(force, everything, queue_only)
     UIManager:unschedule(WifiSync.tick)
     local s = settings()
     local cap, charging = battery()
@@ -358,7 +359,7 @@ function WifiSync.tick(force, everything)
         if d.delay then UIManager:scheduleIn(d.delay, WifiSync.tick) end
         return d
     end
-    start(d.action, everything)
+    start(d.action, everything, queue_only)
     return d
 end
 
@@ -376,10 +377,10 @@ end
 
 --- "Sync now" from a menu: ignores the interval, still quiet. everything = also download all
 --- covers and the whole library copy, ignoring the per-sync limits ("Download everything now").
-function WifiSync.syncNow(everything)
+function WifiSync.syncNow(everything, queue_only)
     if WifiSync.cycle then return false end
     UIManager:unschedule(WifiSync.tick)
-    return WifiSync.tick(true, everything == true)
+    return WifiSync.tick(true, everything == true, queue_only == true)
 end
 
 --- Stops the sync or download in progress (Wi-Fi goes back off if we turned it on).
@@ -432,6 +433,7 @@ function WifiSync.status()
         failures = s.bg_sync_failures,
         running = WifiSync.cycle ~= nil,
         everything = WifiSync.cycle ~= nil and WifiSync.cycle.everything == true,
+        queue_only = WifiSync.cycle ~= nil and WifiSync.cycle.queue_only == true,
         progress = WifiSync.progress,
         quiet_radio = quietRadio(),
     }

@@ -465,7 +465,13 @@ function Hooks.install()
         logger.warn("[enhancer] hooks: BookOrbit plugin not found, offline hooks off")
         return false
     end
-    local done, err = pcall(install, Catalog)
+    local offline_on = require("enhancer_features").on("feat_offline_library")
+    local done, err = true, nil
+    if offline_on then
+        done, err = pcall(install, Catalog)
+    else
+        logger.info("[enhancer] hooks: the offline library is switched off in Settings")
+    end
     if not done then
         logger.err("[enhancer] hooks: install failed:", err)
         return false
@@ -480,6 +486,7 @@ function Hooks.install()
     logger.info("[enhancer] hooks: installed on BookOrbitCatalog")
     local ok_pages, err_pages = pcall(function() require("enhancer_board_pages").install(Catalog) end)
     if not ok_pages then logger.err("[enhancer] hooks: home pages install failed:", err_pages) end
+    if not offline_on then return false, "turned off in Settings" end
     return true
 end
 

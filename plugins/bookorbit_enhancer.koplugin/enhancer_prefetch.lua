@@ -61,6 +61,15 @@ local function run(bo, opts)
     local StatusSync = require("enhancer_status_sync")
     pcall(StatusSync.flush, client, account, alive)
 
+    -- "Download queue now": just the queued books, nothing else.
+    if opts.queue_only then
+        local ok_queue, ran = pcall(function()
+            return require("enhancer_queue_run").run(bo, client, { alive = alive, progress = opts.progress, manual = true })
+        end)
+        if ok_queue then result.queue = ran else logger.err("[enhancer] prefetch: queue failed:", ran) end
+        return result
+    end
+
     -- The library copy that answers lists and search offline; cheap when nothing changed.
     local ok_catalog, copied = pcall(function()
         return require("enhancer_catalog_sync").run(client, { alive = alive, force = true,  -- every sync, not only when something seems to have changed
@@ -76,12 +85,14 @@ local function run(bo, opts)
     end
 
     -- Books queued from their pages while offline (only when the server answered just now).
-    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() then
+    local Features = require("enhancer_features")
+    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() and Features.on("feat_book_pages") then
         local ok_queue, ran = pcall(function() return require("enhancer_queue_run").run(bo, client, { alive = alive, progress = opts.progress }) end)
         if ok_queue then result.queue = ran else logger.err("[enhancer] prefetch: queue failed:", ran) end
     end
     -- Each book's page (description, formats...) for the offline book page; only new or changed books.
-    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() then
+    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() and Features.on("feat_book_pages")
+            and Config.get(settings, "details_fill") then
         local ok_details, filled = pcall(function()
             local DetailsSync = require("enhancer_details_sync")
             return DetailsSync.run(client, { alive = alive, account = tostring(client.server_url) .. "|" .. tostring(client.username),

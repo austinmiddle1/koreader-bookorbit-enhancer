@@ -24,7 +24,7 @@ as the home screen. KOReader and the BookOrbit plugin stay unmodified.
   bar to jump with, time left. KOReader's full menus stay one tap away.
 - **Compact light sheet** with brightness and warmth, from the bottom edge, everywhere KOReader would
   show its frontlight dialog.
-- **Settings where you expect them.** An "Offline & library" group and an "Exit" page in BookOrbit's own
+- **Settings where you expect them.** An "Enhancer" group and an "Exit" page in BookOrbit's own
   Settings; the same options under Tools > BookOrbit Enhancer.
 - BookOrbit's button first in KOReader's menu bar; in a book it goes back to BookOrbit.
 

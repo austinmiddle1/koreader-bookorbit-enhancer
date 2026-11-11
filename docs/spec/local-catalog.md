@@ -123,7 +123,7 @@ Implemented and verified in the emulator on the 531-book test library:
   the Kobo), not only when the probe sees a change: a probe can miss edits that don't touch the top
   `updatedAt`. Covers can still be switched off separately. The dev command `catalog syncquick` keeps the
   probe-only path.
-- The same options live in BookOrbit's own Settings page as an "Offline & library" group
+- The same options live in BookOrbit's own Settings page as an "Enhancer" group
   (`enhancer_bo_settings.lua`): it adds to BookOrbit's local CATEGORIES/GROUPS/BODIES tables, found
   through function upvalues, and wraps `Settings.open` so `enh_*` taps reach us. If the tables aren't
   found it logs and the group is missing; Tools > BookOrbit Enhancer still has everything.

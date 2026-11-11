@@ -41,6 +41,11 @@ local function lastSyncText()
         end
         return _("Downloading everything… copying the library")
     end
+    if st.running and st.queue_only then
+        local p = st.progress
+        if p and p.phase == "queue" then return T(_("Downloading queued books… %1 of %2"), (p.done or 0) + 1, p.total or 0) end
+        return _("Downloading queued books…")
+    end
     if st.running then return _("Syncing now…") end
     if not st.last_attempt then return _("Not run yet") end
     local when = datetime.secondsToDateTime(st.last_attempt)

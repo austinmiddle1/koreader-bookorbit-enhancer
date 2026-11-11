@@ -31,7 +31,7 @@ files but no description. So details cost one request per book; after the first 
    book is linked, `catalog_downloaded_variants` is written and Home sees it on the device): fresh detail
    first (new selection token), skip if the file exists, free-space check, at most 3 books or 150 MB per
    sync, battery above 30% or charging, retry with backoff (1, 4, 12 h), drop on 404 or after 5 tries.
-   A queue list in Settings > Offline & library; "N queued" there. Online, Download downloads at once as
+   A queue list in Settings > Enhancer; "N queued" there. Online, Download downloads at once as
    before.
 4. **Status actions offline.** `Mark as read / unread` and a new `Want to read` row write the catalog row
    at once (lists and Home follow) and queue the change (`pending_status` per book, last one wins); the
@@ -39,7 +39,7 @@ files but no description. So details cost one request per book; after the first 
 
 ## What is built (all four parts)
 Files: `enhancer_details*.lua` (store, fill), `enhancer_book_page.lua` (page wraps), `enhancer_queue*.lua`
-(storage, rules, runner), `enhancer_status_sync.lua`. Health part "book page". Settings > Offline & library
+(storage, rules, runner), `enhancer_status_sync.lua`. Health part "book page". Settings > Enhancer
 shows "N books to download" (tap: list, Clear queue) and "N status changes". Emulator verb: `book <id>`.
 Offline, a page from the store has no Download options row; star ratings are shown at once and queued like
 statuses (`pending_rating`, sent by the sync; the stored page keeps the new rating); Mark as read / Want to read / the status sheet are queued. A change still
@@ -58,6 +58,20 @@ Download all, selection mode, current page) asks "Queue N books (size) to downlo
 the books not on the device or already queued, from the stored pages (a filter such as an author is answered
 by the library copy). Online it is BookOrbit's own bulk download. At 3 books per sync a big queue takes many
 syncs; raise `Plan.MAX_BOOKS` in `enhancer_queue_plan.lua` if that is too slow.
+
+## Settings > Enhancer
+One category in BookOrbit's Settings holds everything the plugin does (`enhancer_bo_settings.lua`, features in
+`enhancer_features.lua`, keys and defaults in `enhancer_config.lua`):
+- **Features**, each a switch: Offline library, Offline book pages and queue (needs the offline library),
+  Reading panel, Light sheet, Plain Home tiles, Faster Wi-Fi connect, BookOrbit first in the menu bar. The
+  book pages, reading panel, light sheet and tiles read their switch each time they run, so they change at
+  once. The offline library, Wi-Fi and menu bar parts are wrapped at startup: their rows say "applies after
+  a restart", and Health reports "turned off in Settings". The kill switch file still turns everything off.
+- **Queued downloads**: "N books queued" (opens the queue page: tap a book to take it off, Clear the queue),
+  Download the queue now (every due book, ignoring the per-sync limits and the charging rule; Stop works),
+  Books per sync (1, 3, 5, 10, all), Size per sync (50, 150, 500 MB, all), Only while charging, Minimum
+  battery (20, 30, 50), Store book pages while syncing.
+- The older sections stay: Library copy, Background sync, Covers, Clear, Health.
 
 ## Decisions to revisit
 - Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.

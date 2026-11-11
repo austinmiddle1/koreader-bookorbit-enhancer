@@ -175,5 +175,5 @@ Every hook the Enhancer installs can switch itself off if a KOReader or BookOrbi
 looks for, and the only trace was a log line. `enhancer_health.lua` records the result of nine installs
 (faster DHCP, menu bar order, wifi join, light sheet, reader panel, offline hooks, plugin hooks, board
 tiles, settings page group); an install that returns false or throws counts as off. The result shows as
-"Enhancer parts: N of M parts active" in BookOrbit's Settings > Offline & library (Health) and in
+"Enhancer parts: N of M parts active" in BookOrbit's Settings > Enhancer (Health) and in
 Tools > BookOrbit Enhancer; tapping lists the parts that are off.

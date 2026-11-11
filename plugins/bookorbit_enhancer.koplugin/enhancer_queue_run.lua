@@ -7,6 +7,7 @@ linked exactly as a download from the book's page, and Home sees it on the devic
 Runs inside a Trapper coroutine (the prefetch's), where BookOrbit's downloadFile runs inline and reports
 before it returns.
 --]]
+local Config = require("enhancer_config")
 local Device = require("device")
 local Queue = require("enhancer_queue")
 local lfs = require("libs/libkoreader-lfs")
@@ -15,17 +16,20 @@ local util = require("util")
 
 local Run = {}
 
-Run.MIN_BATTERY = 30           -- percent, unless charging
 local SPACE_MARGIN = 50 * 1024 * 1024
 
-local function batteryOk()
+-- Battery rule from the settings: at least queue_min_battery percent unless charging; with "only while
+-- charging" on, charging only. A person pressing "Download queue now" skips the charging rule.
+local function batteryOk(settings, manual)
     if not Device:hasBattery() then return true end
     local ok, cap, charging = pcall(function()
         local p = Device:getPowerDevice()
         return p:getCapacity(), p:isCharging()
     end)
     if not ok then return false end
-    return charging == true or (tonumber(cap) or 0) >= Run.MIN_BATTERY
+    if charging == true then return true end
+    if Config.get(settings, "queue_charging_only") and not manual then return false end
+    return (tonumber(cap) or 0) >= Config.get(settings, "queue_min_battery")
 end
 
 -- A fresh page for the book in the user's delivery variant, fetched in a subprocess without any UI.
@@ -41,7 +45,8 @@ local function freshDetail(client, catalog, book_id)
     return result.body
 end
 
---- Downloads the due queued books. opts: alive(), progress(). Returns { done =, failed =, skipped = }.
+--- Downloads the due queued books, within the limits in the settings (all of them when opts.manual). opts:
+--- alive(), progress(), manual. Returns { done =, failed =, skipped = }.
 function Run.run(bo, client, opts)
     local out = { done = 0, failed = 0 }
     local catalog = bo and bo.catalog_browser
@@ -49,11 +54,18 @@ function Run.run(bo, client, opts)
     local account = tostring(client.server_url) .. "|" .. tostring(client.username)
     local queue = Queue.list(account)
     if #queue == 0 then return out end
-    if not batteryOk() then out.skipped = "battery"; return out end
+    local settings = Config.store(G_reader_settings)
+    if not batteryOk(settings, opts.manual) then out.skipped = "battery"; return out end
     local alive = opts.alive or function() return true end
     local CatalogUtil = require("bookorbit_catalog_util")
 
-    local due = Queue.Plan.due(queue, os.time())
+    local due
+    if opts.manual then
+        due = Queue.Plan.due(queue, math.huge, { books = math.huge, bytes = math.huge })
+    else
+        due = Queue.Plan.due(queue, os.time(), { books = Config.effective(settings, "queue_books"),
+            bytes = Config.effective(settings, "queue_mb") * 1024 * 1024 })
+    end
     logger.info("[enhancer] queue:", #due, "due of", #queue)
     for i, entry in ipairs(due) do
         if not alive() then break end

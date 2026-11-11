@@ -24,13 +24,24 @@ local PARTS = {
 }
 
 local function try(what, fn, ...)
-    local ok, result = pcall(fn, ...)
+    local ok, result, why = pcall(fn, ...)
     if not ok then logger.err("[enhancer]", what, "failed:", result) end
     if PARTS[what] then
         local off = not ok or result == false
-        require("enhancer_health").set(what, not off, off and (ok and "its target wasn't found, see the log" or tostring(result)) or nil)
+        require("enhancer_health").set(what, not off, off and (ok and (why or "its target wasn't found, see the log") or tostring(result)) or nil)
     end
     return ok
+end
+
+-- A part with its own switch in Settings > Enhancer: not installed when switched off (that takes effect at the next
+-- start). The Health report says so.
+local function tryFeature(what, key, fn, ...)
+    if not require("enhancer_features").on(key) then
+        logger.info("[enhancer]", what, "is switched off in Settings")
+        require("enhancer_health").set(what, false, "turned off in Settings")
+        return false
+    end
+    return try(what, fn, ...)
 end
 
 -- Every connection on the Kobo (the Wi-Fi tile, a prompt, our background sync) gets its address through
@@ -64,11 +75,11 @@ function Enhancer:init()
     end
     self.enabled = true
     logger.info("[enhancer] loaded")
-    try("faster DHCP", installFastDhcp)
+    tryFeature("faster DHCP", "feat_wifi", installFastDhcp)
     -- Before BookOrbit starts (so its menu pin is wrapped when it runs) when we load first; the install
     -- also fixes the order if BookOrbit already ran.
-    try("menu bar order", function() return require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
-    try("wifi join", function() return require("enhancer_wifi_join").install() end)
+    tryFeature("menu bar order", "feat_menubar", function() return require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
+    tryFeature("wifi join", "feat_wifi", function() return require("enhancer_wifi_join").install() end)
     try("light sheet", function() return require("enhancer_light").install() end)
     try("reader panel", function() return require("enhancer_reader_hooks").install() end)
     try("offline hooks", function() return require("enhancer_bookorbit_hooks").install() end)

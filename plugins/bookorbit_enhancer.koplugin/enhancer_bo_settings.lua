@@ -1,7 +1,7 @@
 --[[--
-An "Offline & library" group on BookOrbit's own Settings page: the same options as Tools > BookOrbit
-Enhancer (library copy, background sync, covers, clearing), so they sit where BookOrbit's other
-settings are.
+An "Enhancer" group on BookOrbit's own Settings page: which features are on, the library copy, background sync,
+queued downloads, covers and clearing (Tools > BookOrbit Enhancer has the older subset), so they sit where
+BookOrbit's other settings are.
 
 BookOrbit's settings page keeps its groups in local tables (CATEGORIES, GROUPS, BODIES) that its own
 functions use. We find those tables through the functions' upvalues and add a group to each, and wrap
@@ -22,6 +22,9 @@ local VIEW = "enhancer"
 local INTERVALS = { 15, 30, 60, 120 }          -- minutes
 local PER_SYNC = { 50, 100, 250, 500, 1000, 0 } -- covers per sync (0 = as many as possible)
 local COVER_LIMIT = { 600, 1000, 2000, 5000, 10000, 0 }
+local QUEUE_BOOKS = { 1, 3, 5, 10, 0 }       -- queued books per sync
+local QUEUE_MB = { 50, 150, 500, 0 }            -- queued megabytes per sync
+local QUEUE_BATTERY = { 20, 30, 50 }            -- minimum battery percent
 local REFRESH_EVERY = 3                         -- seconds, while a download is running and the group is showing
 
 -- ------------------------------------------------------------ finding BookOrbit's tables
@@ -233,23 +236,51 @@ local function body(page, w, embedded)
     local running = status.running
     local lib = require("enhancer_cache_tools").catalogStats()
     local util = require("util")
-    -- Books queued for download and read-status changes waiting for the next sync.
-    local queue_row = false
+    local Features = require("enhancer_features")
+    local queue_account, queue_count, queue_bytes, changes = nil, 0, 0, 0
     pcall(function()
         local Queue = require("enhancer_queue")
         local client = page.catalog and page.catalog.client or {}
-        local account = tostring(client.server_url) .. "|" .. tostring(client.username)
-        local summary = Queue.Plan.summary(Queue.list(account))
-        local changes = Queue.pendingCount(account)
-        if summary.count > 0 or changes > 0 then
-            local parts = {}
-            if summary.count > 0 then parts[#parts + 1] = summary.count == 1 and _("1 book to download") or T(_("%1 books to download"), summary.count) end
-            if changes > 0 then parts[#parts + 1] = changes == 1 and _("1 change to send") or T(_("%1 changes to send"), changes) end
-            queue_row = MenuUI.row(iw, { icon = "clock", label = table.concat(parts, " · "),
-                sub = summary.count > 0 and T(_("%1 · sent on the next sync"), util.getFriendlySize(summary.bytes) or "0 B") or _("Sent on the next sync"),
-                sublines = 2, h = 52, chevron = summary.count > 0, action = summary.count > 0 and { kind = "enh_queue" } or nil })
-        end
+        queue_account = tostring(client.server_url) .. "|" .. tostring(client.username)
+        local summary = Queue.Plan.summary(Queue.list(queue_account))
+        queue_count, queue_bytes = summary.count, summary.bytes
+        changes = Queue.pendingCount(queue_account)
     end)
+
+    local features = {}
+    for _i, feature in ipairs(Features.LIST) do
+        local needs_unmet = feature.needs and not Features.enabled(st, feature.needs)
+        local sub = needs_unmet and T(_("Needs %1"), _(Features.LIST[1].label)) or _(feature.sub)
+        if feature.restart and not needs_unmet then sub = sub .. " · " .. _("applies after a restart") end
+        features[#features + 1] = MenuUI.row(iw, { icon = feature.icon, label = _(feature.label), sub = sub, sublines = 2, h = 58,
+            toggle = Features.switch(st, feature.key), action = { kind = "enh_feature", key = feature.key, restart = feature.restart } })
+    end
+
+    -- What waits for the next sync, and the limits on queued downloads.
+    local parts = {}
+    if queue_count > 0 then parts[#parts + 1] = queue_count == 1 and _("1 book queued") or T(_("%1 books queued"), queue_count) end
+    if changes > 0 then parts[#parts + 1] = changes == 1 and _("1 change to send") or T(_("%1 changes to send"), changes) end
+    local queued = {
+        MenuUI.row(iw, { icon = "clock", label = #parts > 0 and table.concat(parts, " · ") or _("Nothing queued"),
+            sub = queue_count > 0 and T(_("%1 · tap to see or cancel books"), util.getFriendlySize(queue_bytes) or "0 B")
+                or _("Queue a book from its page while offline"),
+            sublines = 2, h = 52, chevron = queue_count > 0, action = queue_count > 0 and { kind = "enh_queue" } or nil }),
+        queue_count > 0 and MenuUI.row(iw, { icon = running and "refresh-cw" or "download",
+            label = running and _("Stop downloading") or _("Download the queue now"),
+            sub = (not running) and _("Ignores the per-sync limits below") or nil,
+            chevron = not running, action = { kind = running and "enh_stop" or "enh_queue_now" } }) or false,
+        seg(_("Books per sync"), _("The most queued books one sync downloads"), labels(QUEUE_BOOKS),
+            indexOf(QUEUE_BOOKS, Config.get(st, "queue_books")), function(index) return { kind = "enh_set", key = "queue_books", value = QUEUE_BOOKS[index] } end),
+        seg(_("Size per sync"), _("The most megabytes one sync downloads"), labels(QUEUE_MB),
+            indexOf(QUEUE_MB, Config.get(st, "queue_mb")), function(index) return { kind = "enh_set", key = "queue_mb", value = QUEUE_MB[index] } end),
+        MenuUI.row(iw, { icon = "zap", label = _("Only while charging"), sub = _("Queued books wait for the charger"), sublines = 2,
+            toggle = Config.get(st, "queue_charging_only"), action = { kind = "enh_toggle", key = "queue_charging_only" } }),
+        seg(_("Minimum battery"), _("Percent, when not charging"), labels(QUEUE_BATTERY),
+            indexOf(QUEUE_BATTERY, Config.get(st, "queue_min_battery")), function(index) return { kind = "enh_set", key = "queue_min_battery", value = QUEUE_BATTERY[index] } end),
+        MenuUI.row(iw, { icon = "download", label = _("Store book pages while syncing"),
+            sub = _("Descriptions and details for offline book pages"), sublines = 2,
+            toggle = Config.get(st, "details_fill"), action = { kind = "enh_toggle", key = "details_fill" } }),
+    }
     local library = {
         MenuUI.row(iw, {
             icon = "download",
@@ -258,7 +289,6 @@ local function body(page, w, embedded)
                 or _("Run a sync or Download everything"),
         }),
         MenuUI.row(iw, { icon = "refresh-cw", label = EnhancerMenu.lastSyncText(), sublines = 2, h = 52 }),
-        queue_row,
         MenuUI.row(iw, {
             icon = running and "refresh-cw" or "download",
             label = running and _("Stop downloading") or _("Download everything now"),
@@ -297,11 +327,15 @@ local function body(page, w, embedded)
 
     if running then watch(page) end
     return {
-        embedded and text(_("Offline & library"), { s = 18, b = true, w = w }) or false,
+        embedded and text(_("Enhancer"), { s = 18, b = true, w = w }) or false,
         embedded and space(nil, px(12)) or false,
+        MenuUI.section(w, _("Features"), MenuUI.group(w, features, { inset = 0 })),
+        space(nil, px(16)),
         MenuUI.section(w, _("Library copy"), MenuUI.group(w, library, { inset = 0 })),
         space(nil, px(16)),
         MenuUI.section(w, _("Background sync"), MenuUI.group(w, sync, { inset = 0 })),
+        space(nil, px(16)),
+        MenuUI.section(w, _("Queued downloads"), MenuUI.group(w, queued, { inset = 0 })),
         space(nil, px(16)),
         MenuUI.section(w, _("Covers"), MenuUI.group(w, covers, { inset = 0 })),
         space(nil, px(16)),
@@ -314,9 +348,11 @@ end
 
 local function summary()
     local ok, text = pcall(function()
+        local on, total = require("enhancer_features").count(store())
         local lib = require("enhancer_cache_tools").catalogStats()
-        if not lib then return _("Library copy: none yet") end
-        return T(_("%1 books copied"), require("enhancer_menu").thousands(lib.books))
+        local features = T(_("%1 of %2 features on"), on, total)
+        if not lib then return features end
+        return features .. " · " .. T(_("%1 books copied"), require("enhancer_menu").thousands(lib.books))
     end)
     return ok and text or ""
 end
@@ -359,16 +395,26 @@ local function handle(page, action)
         end)
     elseif kind == "enh_queue" then
         local client = page.catalog and page.catalog.client or {}
-        local account = tostring(client.server_url) .. "|" .. tostring(client.username)
-        local Queue = require("enhancer_queue")
-        local lines = {}
-        for i, entry in ipairs(Queue.list(account)) do
-            if i > 8 then lines[#lines + 1] = T(_("and %1 more"), #Queue.list(account) - 8); break end
-            lines[#lines + 1] = entry.title or tostring(entry.id)
+        require("enhancer_queue_page").open(page.plugin, page.catalog, tostring(client.server_url) .. "|" .. tostring(client.username))
+    elseif kind == "enh_queue_now" then
+        local d = WifiSync.syncNow(false, true)
+        if not (d and d.action ~= "wait") then
+            local why = d and d.reason or "busy"
+            UIManager:show(require("ui/widget/infomessage"):new{
+                text = why == "wifi_busy" and _("Wi-Fi is being used right now. Try again in a minute.")
+                    or why == "low_battery" and _("Battery is too low to start.")
+                    or why == "logged_out" and _("Sign in to BookOrbit first.")
+                    or T(_("Can't start now (%1)."), why),
+                timeout = 5 })
         end
-        require("bookorbit_dialog_ui").confirm{ title = _("Download queue"),
-            text = table.concat(lines, "\n") .. "\n\n" .. _("These download on the next sync."),
-            ok_label = _("Clear queue"), on_ok = function() Queue.clear(account); page:refresh() end }
+        page:refresh()
+    elseif kind == "enh_feature" or kind == "enh_toggle" then
+        Config.set(st, action.key, not Config.get(st, action.key))
+        save()
+        if action.restart then
+            UIManager:show(require("ui/widget/infomessage"):new{ text = _("This applies after KOReader restarts (Settings > Exit > Restart)."), timeout = 4 })
+        end
+        page:refresh()
     elseif kind == "enh_exit" then
         openExitPage(page.plugin, page.catalog)
     elseif kind == "enh_everything" then
@@ -424,7 +470,7 @@ function BoSettings.install()
         return false
     end
     table.insert(tables.CATEGORIES, 3, {
-        id = VIEW, icon = "wifi", label = function() return _("Offline & library") end, sub = summary,
+        id = VIEW, icon = "sparkles", label = function() return _("Enhancer") end, sub = summary,
     })
     table.insert(tables.GROUPS, VIEW)
     tables.BODIES[VIEW] = body
@@ -492,7 +538,7 @@ function BoSettings.install()
         return page
     end
     BoSettings.installed = true
-    logger.info("[enhancer] settings page: Offline & library group added")
+    logger.info("[enhancer] settings page: Enhancer group added")
     return true
 end
 

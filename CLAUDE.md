@@ -12,8 +12,9 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
   search offline (`local-catalog.md`): `enhancer_catalog*.lua`. Covers: `enhancer_prefetch.lua`, `enhancer_cache_*.lua`.
 - Home: modular pages, default layout, plain tiles (`home-pages.md`): `enhancer_board_pages.lua`,
   `enhancer_default_board.lua`, `enhancer_defaults.lua`, `enhancer_board_tiles.lua`.
-- Settings: Tools menu (`enhancer_menu.lua`) and a group, Home row and Exit page inside BookOrbit's Settings
-  (`enhancer_bo_settings.lua`); menu bar order (`enhancer_menubar.lua`) (`offline-cache-and-settings.md`).
+- Settings: Tools menu (`enhancer_menu.lua`) and an Enhancer group (feature switches, queue limits, library copy,
+  covers), Home row and Exit page inside BookOrbit's Settings (`enhancer_bo_settings.lua`, `enhancer_features.lua`,
+  `enhancer_queue_page.lua`); menu bar order (`enhancer_menubar.lua`) (`offline-cache-and-settings.md`).
 - Reading panel and light sheet (`reader-panel.md`): `enhancer_reader_panel.lua`, `enhancer_reader_hooks.lua`, `enhancer_light.lua`.
 - Emulator dev commands via the devinput file: `catalog sync|syncquick|compare`, `net off|force|on`,
   `cycle` / `cycle all` (background sync / Download everything), `server dead|live`.
