@@ -38,9 +38,16 @@ its bars, so the book re-renders live behind the "Aa" sheet.
 (`Device:showLightDialog`: the Light gesture, BookOrbit's Light tile) and is the sun button's sheet in the
 reading panel. Tap a bar to set a level, +/- to step, the sun to switch the light off or on.
 
-**Also in the panel.** Search and bookmark buttons in the top bar, time left in the bottom line (the
+**Also in the panel.** A search button in the top bar (no bookmark button: the top-right corner tap already marks the page), time left in the bottom line (the
 statistics plugin's average seconds per page), a font list in the Aa sheet (four to a page, applied live
 through the `SetFont` event). In the stock top menu, the bookshelf button goes back to BookOrbit instead of
 opening the "This book" sheet (that sheet is one tap away under the panel's more button).
 
 **Later.** Text alignment (KOReader has no CRE option for it), a setting to open from a middle tap as Kobo does.
+
+## Home tiles (not part of the panel)
+
+BookOrbit's Home draws the clock and Continue reading tiles with a dark ink fill, which looks inverted next
+to the other tiles. `enhancer_board_tiles.lua` draws them like the rest: the tile gets the default chrome, and
+while those two widgets draw, the gray levels trade places with their mirrors so their white content turns
+dark. Setting `plain_tiles` (Tools > BookOrbit Enhancer) switches it off.

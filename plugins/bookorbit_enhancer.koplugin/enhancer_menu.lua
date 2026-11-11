@@ -309,6 +309,14 @@ function Menu.build(enhancer)
                 sub_item_table_func = function() return cacheMenu(enhancer) end,
             },
             {
+                text = _("Same tile style for clock and Continue reading"),
+                help_text = _("BookOrbit's Home draws the clock and the Continue reading tile with a dark fill. This gives them the same look as the other tiles. Takes effect the next time Home is drawn."),
+                checked_func = function() return Config.get(settings(), "plain_tiles") end,
+                callback = function()
+                    Config.set(settings(), "plain_tiles", not Config.get(settings(), "plain_tiles"))
+                end,
+            },
+            {
                 text = _("Reading panel instead of KOReader's menus"),
                 help_text = _("While reading, tapping the top or bottom of the page opens one Kobo-style panel (text size, line spacing, margins, progress) instead of KOReader's two menus. All the stock menus stay one tap away under the ⋯ button."),
                 checked_func = function() return Config.get(settings(), "reader_panel") end,

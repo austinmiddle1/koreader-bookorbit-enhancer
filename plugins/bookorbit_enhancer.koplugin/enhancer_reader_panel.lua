@@ -34,9 +34,8 @@ local function state(ui)
     local seconds_left
     local avg = ui.statistics and tonumber(ui.statistics.avg_time)
     if avg and avg > 0 and page and total then seconds_left = math.max(0, total - page) * avg end
-    local bookmarked = page and ui.bookmark and try(function() return ui.bookmark:isPageBookmarked(page) end) or false
     return { title = title, page = page, total = total, chapter = chapter, fraction = fraction,
-        seconds_left = seconds_left, bookmarked = bookmarked }
+        seconds_left = seconds_left }
 end
 
 local function configurable(ui)
@@ -154,15 +153,14 @@ local function build(page, sw, sh)
         { kind = "aa" })
     local more = MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 })
     local search = MenuUI.iconButton("search", { kind = "search" }, { size = 22 })
-    local mark = MenuUI.iconButton(st.bookmarked and "bookmark-check" or "bookmark", { kind = "bookmark" }, { size = 22 })
-    local right_w = search:getSize().w + mark:getSize().w + sun:getSize().w + aa_w + more:getSize().w + px(16)
+    local right_w = search:getSize().w + sun:getSize().w + aa_w + more:getSize().w + px(16)
     local title_w = sw - mx - back:getSize().w - right_w - mx
     local title = vstack({ w = title_w }, {
         text(st.title or "", { s = 16, b = true, w = title_w, data = true }),
         st.chapter and st.chapter ~= "" and text(st.chapter, { s = 12, col = INK.g4, w = title_w, data = true }) or false,
     })
     local top = hstack({ w = sw, h = top_h }, {
-        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, mark, sun, space(px(8), 1), aa, space(px(8), 1), more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
+        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, sun, space(px(8), 1), aa, space(px(8), 1), more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
     })
     band(0, top_h, top, false)
 
@@ -343,9 +341,6 @@ local function onAction(page, action)
         page:refresh()
     elseif kind == "fonts_page" then
         page.font_page = (page.font_page or 1) + action.delta
-        page:refresh()
-    elseif kind == "bookmark" then
-        ui:handleEvent(Event:new("ToggleBookmark"))
         page:refresh()
     elseif kind == "search" then
         page:close()
