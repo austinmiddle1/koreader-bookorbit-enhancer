@@ -51,6 +51,9 @@ function Enhancer:init()
     self.enabled = true
     logger.info("[enhancer] loaded")
     try("faster DHCP", installFastDhcp)
+    -- Before BookOrbit starts (so its menu pin is wrapped when it runs) when we load first; the install
+    -- also fixes the order if BookOrbit already ran.
+    try("menu bar order", function() require("enhancer_menubar").install(require("enhancer_bo_settings").findSlot) end)
     try("offline hooks", function() require("enhancer_bookorbit_hooks").install() end)
     try("wifisync attach", function() require("enhancer_wifisync").attach(self.ui) end)
     -- BookOrbit's instance may be created after ours.

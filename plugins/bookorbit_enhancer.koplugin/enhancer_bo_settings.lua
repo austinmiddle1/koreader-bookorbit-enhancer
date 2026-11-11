@@ -17,6 +17,7 @@ local T = require("ffi/util").template
 
 local BoSettings = { installed = false }
 
+
 local VIEW = "enhancer"
 local INTERVALS = { 15, 30, 60, 120 }          -- minutes
 local PER_SYNC = { 50, 100, 250, 500, 1000, 0 } -- covers per sync (0 = as many as possible)
@@ -73,6 +74,8 @@ end
 local function confirm(title, text, ok_label, on_ok)
     require("bookorbit_dialog_ui").confirm{ title = title, text = text, ok_label = ok_label, on_ok = on_ok }
 end
+
+BoSettings.findSlot = findSlot
 
 -- ------------------------------------------------------------ power
 -- The same choices as KOReader's Exit menu (frontend/ui/elements/common_exit_menu_table.lua), for what
