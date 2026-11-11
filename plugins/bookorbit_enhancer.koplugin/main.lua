@@ -88,12 +88,32 @@ function Enhancer:onSuspend()
     try("bookstore flush", require("enhancer_bookstore").flush)
 end
 
+-- BookOrbit's Home draws its Wi-Fi icon and the Offline/online line when it is built, and a connection made
+-- while a sheet (Sync) or a message was over it can leave the old state on the page. Redraw it a moment after
+-- the network changes, and once more after any sheet has had time to close.
+local function refreshHome(ui)
+    local bo = ui and ui.bookorbit
+    local catalog = bo and bo.catalog_browser
+    if catalog and catalog.dashboardMode and catalog:dashboardMode() then
+        pcall(catalog.updateItems, catalog, nil, true)
+    end
+end
+
+local function scheduleHomeRefresh(ui)
+    for _i, delay in ipairs({ 2, 10 }) do
+        UIManager:scheduleIn(delay, function() refreshHome(ui) end)
+    end
+end
+
 -- Wi-Fi events from anywhere (the Wi-Fi tile, a menu, an app): see WifiSync.noteNetworkEvent.
 for _i, name in ipairs({ "onNetworkConnecting", "onNetworkConnected", "onNetworkDisconnecting", "onNetworkDisconnected" }) do
     Enhancer[name] = function(self)
         if self.enabled then
             try("wifisync network event", require("enhancer_wifisync").noteNetworkEvent)
             if name == "onNetworkConnected" then try("wifi channel", require("enhancer_wifi_join").remember) end
+            if name == "onNetworkConnected" or name == "onNetworkDisconnected" then
+                try("home refresh", scheduleHomeRefresh, self.ui)
+            end
         end
     end
 end
