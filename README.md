@@ -26,5 +26,13 @@ Expects these checkouts next to this repo:
 - `scripts/emu.sh -b` runs the KOReader emulator with this plugin, BookOrbit and `patches/` linked in.
 - `scripts/shot.sh` and `scripts/tap.sh x y` screenshot and drive the emulator.
 - `scripts/lint.sh` runs luacheck with KOReader's config.
+## On the Kobo
+Turn on KOReader's SSH server on the Kobo (Network menu), add your public key to
+`settings/SSH/authorized_keys` there, then put `KOBO_HOST=<its IP>` in `local.env` (git-ignored).
+- `scripts/deploy.sh --backup` saves the Kobo's KOReader settings and history first (do this once).
+- `scripts/deploy.sh` lints, tests and copies the plugin; restart KOReader to load it. `--usb` works
+  without SSH.
+- `scripts/pull-log.sh` fetches the log and shows the `[enhancer]` lines.
+- Panic button: an empty file named `enhancer.disabled` in the KOReader folder turns the plugin off.
 
 See `CLAUDE.md` for details.

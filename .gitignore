@@ -5,3 +5,5 @@ shots/*.png
 # credentials and anything from your BookOrbit server
 local.env
 *.zip
+# backups of the Kobo's KOReader folder (settings, history)
+backups/
