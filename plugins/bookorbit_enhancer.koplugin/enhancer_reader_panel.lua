@@ -84,6 +84,14 @@ local function currentFont(ui)
     return (ui.font and ui.font.font_face) or configurable(ui).font_face
 end
 
+local function agoText(at)
+    local seconds = math.max(0, os.time() - (at or 0))
+    if seconds < 90 then return _("just now") end
+    if seconds < 3600 then return T(_("%1 min ago"), math.floor(seconds / 60 + 0.5)) end
+    if seconds < 86400 then return T(_("%1 h ago"), math.floor(seconds / 3600 + 0.5)) end
+    return T(_("%1 d ago"), math.floor(seconds / 86400 + 0.5))
+end
+
 local function timeLeftText(seconds)
     local minutes = math.floor(seconds / 60 + 0.5)
     if minutes < 1 then return _("less than a minute left") end
@@ -175,10 +183,24 @@ local function build(page, sw, sh)
 
     -- ---- the bottom: the bar, or a sheet
     local bottom_y
-    if page.view == "aa" or page.view == "more" or page.view == "light" or page.view == "fonts" then
+    if page.view == "aa" or page.view == "more" or page.view == "light" or page.view == "fonts" or page.view == "history" then
         local iw = sw - 2 * mx
         local rows = {}
-        if page.view == "fonts" then
+        if page.view == "history" then
+            local back_b = MenuUI.iconButton("chevron-left", { kind = "view", view = "more" }, { size = 22, sw = 2.25 })
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { back_b, text(_("Previous positions"), { s = 18, b = true }), flex(0) })
+            local list = Panel.positions(ui)
+            for index = 1, math.min(#list, 6) do
+                local entry = list[index]
+                rows[#rows + 1] = MenuUI.row(iw, { h = 52, label = T(_("Page %1"), entry.page or "?"),
+                    sub = (entry.chapter and entry.chapter ~= "" and (entry.chapter .. " · ") or "") .. agoText(entry.at),
+                    sub_data = true, action = { kind = "goto", index = index } })
+            end
+            if #list == 0 then rows[#rows + 1] = text(_("Nothing yet. Jumps you make from here are kept."), { s = 14, col = INK.g4, w = iw }) end
+            if #list > 0 then
+                rows[#rows + 1] = MenuUI.row(iw, { h = 44, icon = "trash", label = _("Clear this list"), action = { kind = "clear_positions" } })
+            end
+        elseif page.view == "fonts" then
             local back_b = MenuUI.iconButton("chevron-left", { kind = "view", view = "aa" }, { size = 22, sw = 2.25 })
             rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { back_b, text(_("Font"), { s = 18, b = true }), flex(0) })
         elseif page.view == "light" then
@@ -227,6 +249,10 @@ local function build(page, sw, sh)
             rows[#rows + 1] = MenuUI.row(iw, { label = _("Font"), value = currentFont(ui), chevron = true, h = 48, action = { kind = "view", view = "fonts" } })
             rows[#rows + 1] = MenuUI.row(iw, { label = _("All reading settings"), chevron = true, h = 44, action = { kind = "stock_config" } })
         elseif page.view == "more" then
+            local saved = #Panel.positions(ui)
+            rows[#rows + 1] = MenuUI.row(iw, { icon = "rotate-ccw", label = _("Previous positions"),
+                sub = saved > 0 and T(_("%1 saved spots in this book"), saved) or _("Spots you jumped away from are kept here"),
+                chevron = true, action = { kind = "view", view = "history" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "book-open", label = _("This book in BookOrbit"), sub = _("Sync status and reading position"), chevron = true, action = { kind = "this_book" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "list", label = _("All KOReader menus"), sub = _("Navigation, tools, search, settings"), chevron = true, action = { kind = "stock_menu" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "sliders-horizontal", label = _("All reading settings"), sub = _("The full font, layout and display panel"), chevron = true, action = { kind = "stock_config" } })
@@ -241,8 +267,7 @@ local function build(page, sw, sh)
         bottom_y = sh - sheet_h
         band(bottom_y, sheet_h, vstack({ w = sw, pad = { px(10), mx, px(14), mx } }, { body }), true)
     else
-        local ret = Panel.returnPoint(ui)
-        local bar_h = ret and px(140) or px(96)
+        local bar_h = px(96)
         local nav = px(44)
         local track_w = sw - 2 * mx - 2 * nav
         local filled = math.floor(track_w * st.fraction)
@@ -273,9 +298,6 @@ local function build(page, sw, sh)
             hstack({ w = sw, h = track_row_h }, { space(math.max(1, mx - MenuUI.tapInset(22)), 1), prev_b, bar, next_b }),
             space(nil, px(4)),
             text(info, { s = 14, col = INK.g4, w = sw, align = "center" }),
-            ret and space(nil, px(8)) or false,
-            ret and hstack({ w = sw, h = px(36) }, { flex(0), MenuUI.pill(T(_("Back to page %1"), ret.page or "?"),
-                { kind = "outline", icon = "rotate-ccw", h = 36, s = 14, pad_x = 14, action = { kind = "return" } }), flex(0) }) or false,
         })
         bottom_y = sh - bar_h
         band(bottom_y, bar_h, column, true)
@@ -325,28 +347,56 @@ function Panel.goLibrary(ui)
     end)
 end
 
--- Where you were before a jump made with the progress bar or the chapter buttons, so a mistaken tap can be
--- undone. The first jump keeps its starting point; it is dropped once you are back near it, or in another book.
-local return_point
+-- A log of where you were in each book before a jump (the progress bar, the chapter buttons, the contents).
+-- Nothing stays on the screen: "Previous positions" under the more button lists them, newest first, and a
+-- tap goes back. Kept per book in the plugin's settings, the last MAX_POSITIONS, by XPointer so a font
+-- change doesn't move them.
+local MAX_POSITIONS, MAX_BOOKS = 10, 40
 
-local function here(ui)
-    local xp = ui.document and try(function() return ui.document:getXPointer() end)
-    return { file = ui.document and ui.document.file, xp = xp, page = try(function() return ui:getCurrentPage() end) }
+local function positionStore()
+    local store = G_reader_settings:readSetting("bookorbit_enhancer")
+    if not store then store = {}; G_reader_settings:saveSetting("bookorbit_enhancer", store) end
+    store.positions = store.positions or {}
+    return store.positions
 end
 
+local function entryNow(ui)
+    local xp = ui.document and try(function() return ui.document:getXPointer() end)
+    if not xp then return nil end
+    local page = try(function() return ui:getCurrentPage() end)
+    local chapter = page and ui.toc and try(function() return ui.toc:getTocTitleByPage(page) end) or nil
+    return { xp = xp, page = page, chapter = chapter, at = os.time() }
+end
+
+--- Adds the current spot to the book's log (call just before leaving it).
 function Panel.mark(ui)
     local file = ui.document and ui.document.file
-    if return_point and return_point.file == file then return end
-    return_point = here(ui)
+    local entry = file and entryNow(ui)
+    if not entry then return end
+    local all = positionStore()
+    local list = all[file] or { }
+    if list[1] and list[1].page == entry.page then list[1].at = entry.at; all[file] = list; return end
+    table.insert(list, 1, entry)
+    while #list > MAX_POSITIONS do table.remove(list) end
+    all[file] = list
+    -- keep the log of the most recently used books only
+    local files = {}
+    for name, l in pairs(all) do files[#files + 1] = { name = name, at = l[1] and l[1].at or 0 } end
+    if #files > MAX_BOOKS then
+        table.sort(files, function(x, y) return x.at > y.at end)
+        for i = MAX_BOOKS + 1, #files do all[files[i].name] = nil end
+    end
 end
 
---- The point to go back to, or nil.
-function Panel.returnPoint(ui)
+--- Logged spots of this book other than the one you are on, newest first.
+function Panel.positions(ui)
     local file = ui.document and ui.document.file
-    if not (return_point and return_point.file == file and return_point.xp) then return nil end
-    local now = here(ui)
-    if now.page and return_point.page and now.page == return_point.page then return nil end
-    return return_point
+    local now = try(function() return ui:getCurrentPage() end)
+    local out = {}
+    for _i, entry in ipairs(file and positionStore()[file] or {}) do
+        if entry.page ~= now then out[#out + 1] = entry end
+    end
+    return out
 end
 
 function Panel.isOpen() return Panel.current ~= nil and not Panel.current.closed end
@@ -391,14 +441,21 @@ local function onAction(page, action)
         page:close()
         UIManager:nextTick(function() ui:handleEvent(Event:new("ShowFulltextSearchInput")) end)
     elseif kind == "toc" then
+        Panel.mark(ui)
         page:close()
         UIManager:nextTick(function() ui:handleEvent(Event:new("ShowToc")) end)
-    elseif kind == "return" then
-        local point = Panel.returnPoint(ui)
-        if point then
-            return_point = nil
-            ui:handleEvent(Event:new("GotoXPointer", point.xp))
+    elseif kind == "goto" then
+        local entry = Panel.positions(ui)[action.index]
+        if entry then
+            Panel.mark(ui)               -- so this jump can be undone the same way
+            ui:handleEvent(Event:new("GotoXPointer", entry.xp))
         end
+        page.view = nil
+        page:refresh()
+    elseif kind == "clear_positions" then
+        local file = ui.document and ui.document.file
+        if file then positionStore()[file] = nil end
+        page.view = "more"
         page:refresh()
     elseif kind == "seek" then
         Panel.mark(ui)
