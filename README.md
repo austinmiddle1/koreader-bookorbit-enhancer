@@ -4,16 +4,28 @@ A KOReader plugin plus a few userpatches that make a Kobo (Libra Colour) running
 feel like the stock Kobo experience, with [BookOrbit](https://github.com/bookorbit/bookorbit)
 as the home screen. KOReader and the BookOrbit plugin stay unmodified.
 
-**Status:** phase 1 (background Wi-Fi sync, offline home page) built and tested in the emulator;
-not yet tried on the Kobo.
+**Status:** in daily use on a Kobo Libra Colour (KOReader v2026.03, BookOrbit v3.6.0).
 
-## Planned for v1
-- Background Wi-Fi sync that never takes over the screen
-- BookOrbit as the home screen, at startup and after closing a book
-- A settings button on the BookOrbit page
-- A quick-settings panel: brightness, warmth, Wi-Fi, sync now
-- A simplified in-book menu, with an "Advanced" entry to KOReader's full menus
-- The BookOrbit home page works offline, without needless Wi-Fi prompts
+## What it does
+- **Background sync.** Every 15 to 120 minutes Wi-Fi comes on quietly, BookOrbit syncs, the library copy
+  and covers are refreshed, and Wi-Fi goes off again. Nothing appears on screen.
+- **Fast Wi-Fi connect.** The channel of each saved network is remembered, so connecting scans one channel
+  instead of all of them (a few seconds instead of about 30), for manual connects too.
+- **Offline library.** One small SQLite copy of the library answers the Library, Series, Authors, shelves,
+  On device and search screens with no connection, in the server's own order.
+- **BookOrbit as home**, at startup and after closing a book, with pages you can add, delete, rename and
+  reorder, a default layout, and tiles that all share one style.
+- **Reading panel.** Tapping the top or bottom of a book opens one Kobo-style panel in place of KOReader's
+  two menus: back to the library, search, light, text settings (size, spacing, margins, font), a progress
+  bar to jump with, time left. KOReader's full menus stay one tap away.
+- **Compact light sheet** with brightness and warmth, from the bottom edge, everywhere KOReader would
+  show its frontlight dialog.
+- **Settings where you expect them.** An "Offline & library" group and an "Exit" page in BookOrbit's own
+  Settings; the same options under Tools > BookOrbit Enhancer.
+- BookOrbit's button first in KOReader's menu bar; in a book it goes back to BookOrbit.
+
+Everything is done by wrapping KOReader's and BookOrbit's functions at run time; if a wrap's target is
+missing, that feature logs a line and switches itself off. Specs for each part are in `docs/spec/`.
 
 ## Development
 Expects these checkouts next to this repo:
@@ -25,7 +37,8 @@ Expects these checkouts next to this repo:
 
 - `scripts/emu.sh -b` runs the KOReader emulator with this plugin, BookOrbit and `patches/` linked in.
 - `scripts/shot.sh` and `scripts/tap.sh x y` screenshot and drive the emulator.
-- `scripts/lint.sh` runs luacheck with KOReader's config.
+- `scripts/lint.sh` runs luacheck with KOReader's config; `~/.luarocks/bin/busted tests/` runs the unit tests.
+
 ## On the Kobo
 Turn on KOReader's SSH server on the Kobo (Network menu), add your public key to
 `settings/SSH/authorized_keys` there, then put `KOBO_HOST=<its IP>` in `local.env` (git-ignored).

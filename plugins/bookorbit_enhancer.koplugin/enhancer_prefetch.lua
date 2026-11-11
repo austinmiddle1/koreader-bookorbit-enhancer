@@ -104,12 +104,21 @@ local function run(bo, opts)
     end
     local quota = math.min(opts.quota, room)
 
-    local BookStore = require("enhancer_bookstore")
+    -- Which books to look at comes from the library copy when this run brought it up to date (no requests);
+    -- otherwise from the server.
+    local from_copy = ok_catalog and type(copied) == "table" and not copied.error
+        and require("enhancer_catalog").belongsTo(tostring(client.server_url) .. "|" .. tostring(client.username))
+    local function listBooks(query)
+        if from_copy then
+            local ok_local, body = pcall(require("enhancer_catalog").answerBooks, query)
+            if ok_local and body then return body end
+        end
+        return fetchBooks(client, query)
+    end
     local function exists(key) return lfs.attributes(dir .. "/" .. key .. ".jpg", "mode") == "file" end
     local candidates, picked = {}, {}
     local function consider(items)
         for _i, book in ipairs(items or {}) do candidates[#candidates + 1] = book end
-        pcall(BookStore.harvest, items)
         picked = Plan.pickMissing(candidates, exists, skip, quota)
         return #picked >= quota
     end
@@ -124,19 +133,19 @@ local function run(bo, opts)
         if first > #ids then break end
         local slice = {}
         for i = first, math.min(first + ON_DEVICE_CHUNK - 1, #ids) do slice[#slice + 1] = tostring(ids[i]) end
-        local body = fetchBooks(client, { ids = table.concat(slice, ","), size = ON_DEVICE_CHUNK, sort = "title" })
+        local body = listBooks({ ids = table.concat(slice, ","), size = ON_DEVICE_CHUNK, sort = "title", order = "asc", page = 1 })
         if body then full = consider(body.items) end
     end
     -- 2. What you're reading.
     if not full and alive() then
-        local body = fetchBooks(client, { readStatus = "reading", sort = "recently_read", order = "desc", page = 1, size = 50 })
+        local body = listBooks({ readStatus = "reading", sort = "recently_read", order = "desc", page = 1, size = 50 })
         if body then full = consider(body.items) end
     end
     -- 3. The rest, newest first. Normally every page; just the first once a scan found nothing missing.
     local pages = opts.everything and Plan.FULL_SCAN_PAGES or Plan.scanPages(settings, os.time())
     for page = 1, pages do
         if full or not alive() then break end
-        local body, err = fetchBooks(client, { sort = "recently_added", order = "desc", page = page, size = PAGE_SIZE })
+        local body, err = listBooks({ sort = "recently_added", order = "desc", page = page, size = PAGE_SIZE })
         if not body then
             result.error = err
             break

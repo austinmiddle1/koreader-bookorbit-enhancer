@@ -4,24 +4,25 @@ One KOReader plugin plus a few userpatches that make a Kobo Libra Colour feel li
 stock Kobo experience, with BookOrbit as the home screen. KOReader and the BookOrbit
 plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 
-## v1 scope
-- Background Wi-Fi sync: quiet retries at a set interval, never takes over the screen.
-- BookOrbit page as home, at startup and after closing a book.
-- Settings button on the BookOrbit page opening a simple settings screen.
-- Quick-settings panel: brightness %, warmth, Wi-Fi, sync now.
-- Simplified in-book menu with an "Advanced" entry to KOReader's full menus.
-- BookOrbit home page works offline: no Wi-Fi prompts when the answer is on the device, and
-  "On device" always opens.
-- Modular home pages: add, delete, rename, reorder (spec: `docs/spec/home-pages.md`).
-- Offline cache and settings menu: Series/Authors/Shelves saved, covers fetched during sync (spec: `docs/spec/offline-cache-and-settings.md`).
-- Local catalog: one SQLite copy of the library answers book lists, Series/Authors, shelves and search offline (spec: `docs/spec/local-catalog.md`). Emulator dev commands via the devinput file: `catalog sync|syncquick|compare`, `net off|force|on`, `cycle` / `cycle all` (background sync / Download everything), `server dead|live` (requests fail like an unreachable server).
+## What is built (spec for each in `docs/spec/`)
+- Background Wi-Fi sync, quiet connect with remembered channels (`phase-1-wifi-sync-offline.md`):
+  `enhancer_wifisync.lua`, `enhancer_sync_policy.lua`, `enhancer_wifi_join.lua`, `enhancer_restore_wifi.sh`, `enhancer_obtain_ip.sh`.
+- BookOrbit works offline with no Wi-Fi prompts (`offline-wifi-prompts.md`): `enhancer_bookorbit_hooks.lua`.
+- Local catalog: one SQLite copy of the library answers book lists, Series/Authors, shelves, On device and
+  search offline (`local-catalog.md`): `enhancer_catalog*.lua`. Covers: `enhancer_prefetch.lua`, `enhancer_cache_*.lua`.
+- Home: modular pages, default layout, plain tiles (`home-pages.md`): `enhancer_board_pages.lua`,
+  `enhancer_default_board.lua`, `enhancer_defaults.lua`, `enhancer_board_tiles.lua`.
+- Settings: Tools menu (`enhancer_menu.lua`) and a group, Home row and Exit page inside BookOrbit's Settings
+  (`enhancer_bo_settings.lua`); menu bar order (`enhancer_menubar.lua`) (`offline-cache-and-settings.md`).
+- Reading panel and light sheet (`reader-panel.md`): `enhancer_reader_panel.lua`, `enhancer_reader_hooks.lua`, `enhancer_light.lua`.
+- Emulator dev commands via the devinput file: `catalog sync|syncquick|compare`, `net off|force|on`,
+  `cycle` / `cycle all` (background sync / Download everything), `server dead|live`.
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
 ## Layout
 - `plugins/bookorbit_enhancer.koplugin/` — our plugin. `patches/` — userpatches. `tests/` — busted specs.
 - `docs/spec/` — one-page spec per phase. Read the relevant one before starting work.
-  Phase 1 (current): `docs/spec/phase-1-wifi-sync-offline.md`.
 - Plugin modules are named `enhancer_*.lua` (all plugin dirs share `package.path`).
 - Reference source, READ-ONLY, never edit:
   - `../koreader/` — KOReader checkout (pinned: v2026.03, matches the Kobo). Key dirs: `frontend/ui/widget/`,

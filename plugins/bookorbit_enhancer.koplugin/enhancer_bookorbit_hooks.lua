@@ -121,8 +121,9 @@ local function saveSection(self, query, body)
 end
 
 -- ------------------------------------------------------------ On device
+-- The books on this device, in title order: from the library copy, and from the file itself for any
+-- the copy doesn't have.
 local function localOnDeviceBooks(self, ids_csv)
-    local BookStore = require("enhancer_bookstore")
     local Paging = require("enhancer_paging")
     self:refreshOnDevice()
     local ids = ids_csv and Paging.ids(ids_csv) or nil
@@ -130,10 +131,33 @@ local function localOnDeviceBooks(self, ids_csv)
         ids = {}
         for book_id in pairs(self.on_device or {}) do table.insert(ids, book_id) end
     end
-    local items = {}
+    local here, wanted = {}, {}
     for _i, book_id in ipairs(ids) do
         local path = self:onDeviceBookPath({ id = book_id })
-        if path then table.insert(items, BookStore.bookFor(book_id, path)) end
+        if path then
+            here[tostring(book_id)] = path
+            wanted[#wanted + 1] = tostring(book_id)
+        end
+    end
+    local items, found = {}, {}
+    pcall(function()
+        local LocalCatalog = require("enhancer_catalog")
+        if not LocalCatalog.belongsTo(accountOf(self)) then return end
+        for first = 1, #wanted, 100 do
+            local chunk = table.concat(wanted, ",", first, math.min(first + 99, #wanted))
+            local body = LocalCatalog.answerBooks({ ids = chunk, sort = "title", order = "asc", page = 1, size = 100 })
+            for _i, book in ipairs(body and body.items or {}) do
+                if not found[tostring(book.id)] then
+                    found[tostring(book.id)] = true
+                    items[#items + 1] = book
+                end
+            end
+        end
+    end)
+    for _i, book_id in ipairs(wanted) do
+        if not found[book_id] then
+            items[#items + 1] = require("enhancer_local_book").fromFile(book_id, here[book_id])
+        end
     end
     table.sort(items, function(a, b)
         return tostring(a.title or ""):lower() < tostring(b.title or ""):lower()
@@ -171,7 +195,6 @@ end
 
 local function install(Catalog)
     local Trapper = require("ui/trapper")
-    local BookStore = require("enhancer_bookstore")
 
     for _i, name in ipairs(READ_PATHS) do
         wrap(Catalog, name, function(orig)
@@ -370,28 +393,6 @@ local function install(Catalog)
             return self:showRetry(OFFLINE, function() orig(self, item) end)
         end)
     end)
-
-    -- Remember the books BookOrbit shows, for building On device offline.
-    wrap(Catalog, "listSavePage", function(orig)
-        return function(self, query, body)
-            pcall(BookStore.harvest, body and body.items)
-            return orig(self, query, body)
-        end
-    end)
-    wrap(Catalog, "persistSetting", function(orig)
-        return function(self, key, value)
-            if key == "catalog_dashboard_cache" and type(value) == "table" then
-                pcall(BookStore.harvestDashboard, value)
-            end
-            return orig(self, key, value)
-        end
-    end)
-    wrap(Catalog, "showBookDetail", function(orig)
-        return function(self, detail, ...)
-            pcall(BookStore.harvest, { detail })
-            return orig(self, detail, ...)
-        end
-    end)
 end
 
 -- BookOrbit trims its cover folder to the newest 600 files (and 900 as a hard cap) whenever its
@@ -445,6 +446,11 @@ function Hooks.install()
         return false
     end
     Hooks.installed = true
+    -- The book store older versions kept for On device (the library copy replaced it).
+    pcall(function()
+        local old = require("datastorage"):getDataDir() .. "/cache/enhancer/books.lua"
+        os.remove(old); os.remove(old .. ".old")
+    end)
     pcall(Hooks.applyCoverLimit)
     logger.info("[enhancer] hooks: installed on BookOrbitCatalog")
     local ok_pages, err_pages = pcall(function() require("enhancer_board_pages").install(Catalog) end)

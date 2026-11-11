@@ -132,3 +132,7 @@ Implemented and verified in the emulator on the 531-book test library:
 
 Left out (falls through to BookOrbit's own behaviour): author photos/descriptions, collection and
 SmartScope contents, library shelves' contents, Series/Authors "books" sort and status filters.
+- On device offline is built from the catalog too (ids filter), with a title-from-file entry
+  (`enhancer_local_book.lua`) for a book the catalog doesn't have. The old per-book store
+  (`enhancer_bookstore.lua`, `cache/enhancer/books.lua`) is gone. After a successful sync the cover step
+  picks its books from the catalog instead of asking the server again.

@@ -85,7 +85,6 @@ end
 function Enhancer:onSuspend()
     if not self.enabled then return end
     try("wifisync suspend", require("enhancer_wifisync").onSuspend)
-    try("bookstore flush", require("enhancer_bookstore").flush)
 end
 
 -- BookOrbit's Home draws its Wi-Fi icon and the Offline/online line when it is built, and a connection made
@@ -125,7 +124,6 @@ end
 function Enhancer:onCloseWidget()
     if not self.enabled then return end
     try("wifisync detach", require("enhancer_wifisync").detach, self.ui)
-    try("bookstore flush", require("enhancer_bookstore").flush)
 end
 
 function Enhancer:addToMainMenu(menu_items)
