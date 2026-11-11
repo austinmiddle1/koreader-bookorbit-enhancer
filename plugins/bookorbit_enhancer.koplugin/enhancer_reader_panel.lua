@@ -187,10 +187,10 @@ local function build(page, sw, sh)
         local iw = sw - 2 * mx
         local rows = {}
         if page.view == "history" then
-            local back_b = MenuUI.iconButton("chevron-left", { kind = "view", view = "more" }, { size = 22, sw = 2.25 })
+            local back_b = MenuUI.iconButton("chevron-left", { kind = "view", view = false }, { size = 22, sw = 2.25 })
             rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { back_b, text(_("Previous positions"), { s = 18, b = true }), flex(0) })
             local list = Panel.positions(ui)
-            for index = 1, math.min(#list, 6) do
+            for index = 1, #list do
                 local entry = list[index]
                 rows[#rows + 1] = MenuUI.row(iw, { h = 52, label = T(_("Page %1"), entry.page or "?"),
                     sub = (entry.chapter and entry.chapter ~= "" and (entry.chapter .. " · ") or "") .. agoText(entry.at),
@@ -249,10 +249,6 @@ local function build(page, sw, sh)
             rows[#rows + 1] = MenuUI.row(iw, { label = _("Font"), value = currentFont(ui), chevron = true, h = 48, action = { kind = "view", view = "fonts" } })
             rows[#rows + 1] = MenuUI.row(iw, { label = _("All reading settings"), chevron = true, h = 44, action = { kind = "stock_config" } })
         elseif page.view == "more" then
-            local saved = #Panel.positions(ui)
-            rows[#rows + 1] = MenuUI.row(iw, { icon = "rotate-ccw", label = _("Previous positions"),
-                sub = saved > 0 and T(_("%1 saved spots in this book"), saved) or _("Spots you jumped away from are kept here"),
-                chevron = true, action = { kind = "view", view = "history" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "book-open", label = _("This book in BookOrbit"), sub = _("Sync status and reading position"), chevron = true, action = { kind = "this_book" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "list", label = _("All KOReader menus"), sub = _("Navigation, tools, search, settings"), chevron = true, action = { kind = "stock_menu" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "sliders-horizontal", label = _("All reading settings"), sub = _("The full font, layout and display panel"), chevron = true, action = { kind = "stock_config" } })
@@ -294,10 +290,16 @@ local function build(page, sw, sh)
         local info = st.page and st.total
             and T(_("Page %1 of %2 · %3%"), st.page, st.total, math.floor(st.fraction * 100 + 0.5)) or ""
         if info ~= "" and st.seconds_left then info = info .. " · " .. timeLeftText(st.seconds_left) end
+        -- "Log": where you were before your jumps (see Panel.mark). Plain, like the top buttons.
+        local log_button = BoardUI.hit(hstack({ h = px(36) }, { BoardUI.icon("rotate-ccw", px(18), { sw = 2.25 }), space(px(6), 1),
+            text(_("Log"), { s = 14, b = true }) }), { kind = "view", view = "history" })
         local column = vstack({ w = sw, pad = { px(8), 0, 0, 0 } }, {
             hstack({ w = sw, h = track_row_h }, { space(math.max(1, mx - MenuUI.tapInset(22)), 1), prev_b, bar, next_b }),
             space(nil, px(4)),
-            text(info, { s = 14, col = INK.g4, w = sw, align = "center" }),
+            BoardUI.overlay(sw, px(36), {
+                { widget = text(info, { s = 14, col = INK.g4, w = sw, align = "center" }), x = 0, y = px(2) },
+                { widget = log_button, x = sw - mx - log_button:getSize().w, y = 0 },
+            }),
         })
         bottom_y = sh - bar_h
         band(bottom_y, bar_h, column, true)
@@ -348,10 +350,10 @@ function Panel.goLibrary(ui)
 end
 
 -- A log of where you were in each book before a jump (the progress bar, the chapter buttons, the contents).
--- Nothing stays on the screen: "Previous positions" under the more button lists them, newest first, and a
+-- Nothing stays on the screen: "Log" on the bottom bar lists them, newest first, and a
 -- tap goes back. Kept per book in the plugin's settings, the last MAX_POSITIONS, by XPointer so a font
 -- change doesn't move them.
-local MAX_POSITIONS, MAX_BOOKS = 10, 40
+local MAX_POSITIONS, MAX_BOOKS = 6, 40
 
 local function positionStore()
     local store = G_reader_settings:readSetting("bookorbit_enhancer")
@@ -394,7 +396,7 @@ function Panel.positions(ui)
     local now = try(function() return ui:getCurrentPage() end)
     local out = {}
     for _i, entry in ipairs(file and positionStore()[file] or {}) do
-        if entry.page ~= now then out[#out + 1] = entry end
+        if entry.page ~= now and #out < MAX_POSITIONS then out[#out + 1] = entry end
     end
     return out
 end

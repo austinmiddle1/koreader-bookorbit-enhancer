@@ -45,9 +45,9 @@ opening the "This book" sheet (that sheet is one tap away under the panel's more
 
 **Table of contents and previous positions.** A contents button (list icon) in the top bar opens KOReader's
 table of contents. Every jump made with the progress bar, the chapter buttons or the contents button logs the
-spot you left, per book (last 10, by XPointer so a font change doesn't move them, kept in the plugin's
-settings for the 40 most recently used books). Nothing shows on the page: under the more button,
-"Previous positions" lists them newest first (page, chapter, how long ago); a tap goes there and logs the spot
+spot you left, per book (last 6, by XPointer so a font change doesn't move them, kept in the plugin's
+settings for the 40 most recently used books). Nothing shows on the page: a "Log" button on the bottom bar
+lists them newest first (page, chapter, how long ago); a tap goes there and logs the spot
 you left, so it can be undone the same way. "Clear this list" empties it.
 
 **Later.** Text alignment (KOReader has no CRE option for it), a setting to open from a middle tap as Kobo does.
