@@ -1,5 +1,10 @@
 # Offline cache and a settings menu
 
+> **Superseded in part:** the per-list saved pages described below (Series/Authors/entry lists, the
+> "Saved lists to keep" limit, "Clear saved lists") were replaced by the local catalog; see
+> `local-catalog.md`. Covers, the settings menu, limits, "Download everything" and Stop still work as
+> written here.
+
 **Problem (measured in the emulator, 531-book library):** offline, Library shows only pages you
 visited (BookOrbit keeps 24 saved list pages in total), Series, Authors, Collections and
 SmartScopes never work (BookOrbit saves book lists only), and only the 141 covers you happened to

@@ -6,7 +6,6 @@ describe("config", function()
         assert.is_true(Config.get({}, "prefetch_covers"))
         assert.are.equal(100, Config.get({}, "prefetch_per_sync"))
         assert.are.equal(2000, Config.get(nil, "cover_limit"))
-        assert.are.equal(5000, Config.get({}, "saved_lists_max"))
     end)
 
     it("takes any whole number in range, not only presets", function()

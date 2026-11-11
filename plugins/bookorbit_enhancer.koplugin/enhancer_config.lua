@@ -9,23 +9,20 @@ shows presets and a custom entry.
 local Config = { KEY = "bookorbit_enhancer", UNLIMITED = 0 }
 
 Config.DEFAULTS = {
-    prefetch_covers = true,   -- download covers and lists during background sync
+    prefetch_covers = true,   -- download covers during background sync
     prefetch_per_sync = 100,  -- at most this many covers per sync (0 = as many as it can)
     cover_limit = 2000,       -- stop at this many files in the cover cache (0 = no limit)
-    saved_lists_max = 5000,   -- saved list pages BookOrbit keeps (0 = no limit)
 }
 
 Config.RANGES = {
     prefetch_per_sync = { min = 10, max = 5000 },
     cover_limit = { min = 100, max = 100000 },
-    saved_lists_max = { min = 100, max = 100000 },
 }
 
 -- What the menu lists (a custom number is always possible, and "no limit").
 Config.PRESETS = {
     prefetch_per_sync = { 50, 100, 250, 500, 1000 },
     cover_limit = { 600, 1000, 2000, 5000, 10000 },
-    saved_lists_max = { 1000, 2500, 5000, 10000 },
 }
 
 local function allowed(key, value)

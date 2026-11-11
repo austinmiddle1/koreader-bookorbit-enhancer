@@ -1,5 +1,5 @@
 --[[--
-Background cover download, run by enhancer_wifisync after a sync while the
+Background library copy and cover download, run by enhancer_wifisync after a sync while the
 Wi-Fi is up. Spec: docs/spec/offline-cache-and-settings.md.
 
 Asks the server for books in priority order (on this device, reading, recently
@@ -25,9 +25,6 @@ local ON_DEVICE_CHUNK = 50        -- ids per request
 local ON_DEVICE_CHUNKS = 2
 local PAGE_SIZE = 100
 local MAX_BYTES = 4 * 1024 * 1024 -- BookOrbit's own per-cover limit
-local SECTION_FETCHES = 40        -- list pages (Series, Authors, Shelves) per sync
-local ENTRY_FETCHES = 100         -- series' and authors' book lists per sync
-local LISTS_MARGIN = 10           -- saved-list slots left free under the limit
 
 local function fetchBooks(client, query)
     local completed, result = client:runInSubprocess(function() return client:catalogBooks(query) end)
@@ -57,28 +54,20 @@ local function run(bo, opts)
     local settings = Config.store(G_reader_settings)
     local result = { downloaded = 0, failed = 0 }
 
-    -- BookOrbit drops the oldest saved list past "Saved lists to keep", so leave some room
-    -- rather than fetch pages it would immediately prune.
-    local lists_room = opts.lists_max - Tools.stats().lists - LISTS_MARGIN
-    -- "Download everything" ignores the per-sync batch sizes and refetches what is already saved.
-    local section_budget = opts.everything and math.huge or SECTION_FETCHES
-    local entry_budget = opts.everything and math.huge or ENTRY_FETCHES
-    if lists_room > 0 then
-        local ok_lists, counts = pcall(function()
-            return require("enhancer_prefetch_lists").run(bo, client, settings,
-                function() return not opts.is_alive or opts.is_alive() end,
-                { sections = math.min(section_budget, lists_room), entries = math.min(entry_budget, lists_room),
-                  force = opts.everything, progress = function(n) if opts.progress then opts.progress{ phase = "lists", lists = n } end end })
-        end)
-        if ok_lists then
-            result.sections, result.entries = counts.sections, counts.entries
-        else
-            logger.err("[enhancer] prefetch: lists failed:", counts)
-        end
-        pcall(Tools.pruneLists, opts.lists_max)
+    local function alive() return not opts.is_alive or opts.is_alive() end
+
+    -- The library copy that answers lists and search offline; cheap when nothing changed.
+    local ok_catalog, copied = pcall(function()
+        return require("enhancer_catalog_sync").run(client, { alive = alive, force = opts.everything,
+            progress = function() if opts.progress then opts.progress{ phase = "catalog" } end end })
+    end)
+    if ok_catalog then
+        result.catalog = copied
+        if copied.error then logger.warn("[enhancer] prefetch: library copy:", copied.error) end
     else
-        result.lists_full = true
+        logger.err("[enhancer] prefetch: library copy failed:", copied)
     end
+    if opts.covers == false or not alive() then return result end
 
     -- Old versions of covers that have since changed use up cache slots for nothing. Cleaned at
     -- the start (to know the real room) and again at the end (a cover downloaded in this run may
@@ -125,7 +114,6 @@ local function run(bo, opts)
     end
 
     local full, scanned_all = false, false
-    local function alive() return not opts.is_alive or opts.is_alive() end
 
     -- 1. Books on this device: the ones you can read offline.
     local ids = onDeviceIds()
@@ -170,7 +158,7 @@ local function run(bo, opts)
         end
         index = index + BATCH
         if opts.progress then
-            opts.progress{ phase = "covers", covers = result.downloaded, total = #picked, lists = (result.sections or 0) + (result.entries or 0) }
+            opts.progress{ phase = "covers", covers = result.downloaded, total = #picked }
         end
         local completed, outcome = client:runInSubprocess(function()
             local done = {}
@@ -218,8 +206,8 @@ function Prefetch.start(bo, opts, on_done)
             result = { error = tostring(result) }
         end
         logger.info("[enhancer] prefetch:", result.skipped or "done", "covers", result.downloaded or 0,
-            "failed", result.failed or 0, "list pages", result.sections or 0, "book lists", result.entries or 0,
-            result.lists_full and "(saved lists full)" or "",
+            "failed", result.failed or 0, "library copy",
+            result.catalog and (result.catalog.walked and "walked" or result.catalog.error or "current") or "-",
             result.error or "")
         local fine, err = pcall(on_done, result)
         if not fine then logger.err("[enhancer] prefetch callback failed:", err) end

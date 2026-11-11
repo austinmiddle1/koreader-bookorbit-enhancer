@@ -16,7 +16,6 @@ local Menu = {}
 
 local SYNC_INTERVALS = { 15, 30, 60, 120 }
 local AVG_COVER_KB = 63   -- measured on a real library; only for the "about N MB" hints
-local AVG_LIST_KB = 6
 
 local function say(text, timeout)
     UIManager:show(InfoMessage:new{ text = text, timeout = timeout or 3 })
@@ -32,19 +31,15 @@ local function lastSyncText()
         local p = st.progress
         if not p then return _("Downloading everything… starting") end
         if p.phase == "covers" then
-            return T(_("Downloading everything… %1 lists saved, covers %2 of %3"), p.lists or 0, p.covers or 0, p.total or 0)
+            return T(_("Downloading everything… covers %1 of %2"), p.covers or 0, p.total or 0)
         end
-        return T(_("Downloading everything… %1 lists"), p.lists or 0)
+        return _("Downloading everything… copying the library")
     end
     if st.running then return _("Syncing now…") end
     if not st.last_attempt then return _("Not run yet") end
     local when = datetime.secondsToDateTime(st.last_attempt)
     if st.last_result == "ok" then return T(_("Last sync: %1"), when) end
     return T(_("Last try %1 failed (%2)"), when, st.last_result or "?")
-end
-
-local function applySavedListsMax()
-    pcall(function() require("enhancer_bookorbit_hooks").applySavedListsMax() end)
 end
 
 local function applyCoverLimit()
@@ -85,13 +80,9 @@ local LABELS = {
         if n == Config.UNLIMITED then return _("no limit") end
         return T(_("%1 covers (about %2)"), thousands(n), mb(n, AVG_COVER_KB))
     end,
-    saved_lists_max = function(n)
-        if n == Config.UNLIMITED then return _("no limit") end
-        return T(_("%1 lists (about %2)"), thousands(n), mb(n, AVG_LIST_KB))
-    end,
 }
 
-local STEPS = { prefetch_per_sync = 10, cover_limit = 100, saved_lists_max = 100 }
+local STEPS = { prefetch_per_sync = 10, cover_limit = 100 }
 
 -- One limit: presets, "No limit", and "Custom…" (any whole number in range).
 local function limitMenu(key, title, after)
@@ -163,8 +154,13 @@ end
 local function nowText()
     local ok, st = pcall(function() return require("enhancer_cache_tools").stats() end)
     if not ok then return _("Couldn't read the cache") end
-    return T(_("Now: %1 covers (%2), %3 saved lists"), thousands(st.covers), util.getFriendlySize(st.cover_bytes) or "0 B",
-        thousands(st.lists))
+    return T(_("Covers: %1 (%2)"), thousands(st.covers), util.getFriendlySize(st.cover_bytes) or "0 B")
+end
+
+local function libraryText()
+    local lib = require("enhancer_cache_tools").catalogStats()
+    if not lib then return _("Library copy: none yet") end
+    return T(_("Library copy: %1 books (%2)"), thousands(lib.books), util.getFriendlySize(lib.bytes) or "0 B")
 end
 
 local function lastCoversText()
@@ -176,7 +172,6 @@ local function lastCoversText()
     if last.error then return T(_("Covers %1: stopped (%2)"), when, tostring(last.error)) end
     local text = T(_("Covers %1: %2 new"), when, last.downloaded or 0)
     if last.failed and last.failed > 0 then text = text .. T(_(", %1 failed"), last.failed) end
-    if last.lists and last.lists > 0 then text = text .. T(_(", %1 list pages"), last.lists) end
     return text
 end
 
@@ -206,7 +201,7 @@ local function cacheMenu(enhancer)
             keep_menu_open = true,
             callback = function(touchmenu)
                 UIManager:show(ConfirmBox:new{
-                    text = _("Download every cover and every list (Series, Authors, and the books of each) now?\n\nThis ignores the per-sync limits, can take several minutes, and uses Wi-Fi and battery the whole time. Keep the Kobo awake until it finishes, or tap Stop in this menu."),
+                    text = _("Copy the whole library (books, Series, Authors, search) and download every cover now?\n\nThis ignores the per-sync limits, can take several minutes, and uses Wi-Fi and battery the whole time. Keep the Kobo awake until it finishes, or tap Stop in this menu."),
                     ok_text = _("Download"),
                     ok_callback = function()
                         local d = WifiSync.syncNow(true)
@@ -243,8 +238,8 @@ local function cacheMenu(enhancer)
         },
         limitEntry("prefetch_per_sync", _("Covers per sync"), _("Covers per sync")),
         limitEntry("cover_limit", _("Cover cache limit"), _("Cover cache limit"), applyCoverLimit),
-        limitEntry("saved_lists_max", _("Saved lists to keep"), _("Saved lists to keep"), applySavedListsMax),
         { text_func = nowText, keep_menu_open = true, callback = function() end },
+        { text_func = libraryText, keep_menu_open = true, callback = function() end },
         { text_func = lastCoversText, keep_menu_open = true, callback = function() end, separator = true },
         {
             text = _("Clear covers…"),
@@ -255,11 +250,11 @@ local function cacheMenu(enhancer)
             end,
         },
         {
-            text = _("Clear saved lists…"),
+            text = _("Clear library copy…"),
             keep_menu_open = true,
             callback = function(touchmenu)
-                confirm(touchmenu, _("Remove every saved list? Lists you haven't opened online won't work offline until you open them again."),
-                    _("Clear"), function() return T(_("%1 lists"), require("enhancer_cache_tools").clearLists()) end)
+                confirm(touchmenu, _("Remove the offline copy of the library? Browsing and search offline stop working until the next sync (or Download everything) copies it again."),
+                    _("Clear"), function() return T(_("%1 files"), require("enhancer_cache_tools").clearCatalog()) end)
             end,
         },
     }

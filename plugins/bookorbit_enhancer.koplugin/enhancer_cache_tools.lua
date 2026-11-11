@@ -1,12 +1,10 @@
 --[[--
 What BookOrbit has saved on this device, for the settings menu and the
 background prefetch: counts and sizes, and clearing. Covers are the .jpg files
-in cache/bookorbit (book covers and author portraits share it); saved lists are
-the files in cache/bookorbit/lists.
+in cache/bookorbit (book covers and author portraits share it); the library copy is one
+SQLite file (enhancer_catalog_store).
 --]]
 local DataStorage = require("datastorage")
-local Plan = require("enhancer_cache_plan")
-local util = require("util")
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 
@@ -41,11 +39,11 @@ function Tools.coverFiles()
     return files(Tools.coverDir(), "%.jpg$")
 end
 
---- { covers =, cover_bytes =, lists = } (lists excludes the .old backups).
+--- { covers =, cover_bytes = }
 function Tools.stats()
     local covers, bytes = Tools.coverFiles(), 0
     for _i, f in ipairs(covers) do bytes = bytes + f.size end
-    return { covers = #covers, cover_bytes = bytes, lists = #files(Tools.listDir(), "%.lua$") }
+    return { covers = #covers, cover_bytes = bytes }
 end
 
 local function removeAll(list)
@@ -63,48 +61,30 @@ function Tools.clearCovers()
     return n
 end
 
---- Removes saved list pages and their .old backups. Returns how many pages.
-function Tools.clearLists()
-    local n = removeAll(files(Tools.listDir(), "%.lua$"))
-    removeAll(files(Tools.listDir(), "%.old$"))
-    logger.info("[enhancer] cache: cleared", n, "saved lists")
-    return n
+--- The library copy (catalog.sqlite3): its size on disk and how many books it holds, or nil if there is none.
+function Tools.catalogStats()
+    local ok, info = pcall(function()
+        local Store = require("enhancer_catalog_store")
+        local attr = lfs.attributes(Store.path(), "size")
+        if not attr then return nil end
+        local Catalog = require("enhancer_catalog")
+        return { bytes = attr, books = tonumber(Catalog.meta("total")) or 0, at = Catalog.syncedAt() }
+    end)
+    return ok and info or nil
 end
 
---- Where BookOrbit's saved-list store keeps the page for `key` (its own file-name rule).
-function Tools.listPath(key)
-    return Tools.listDir() .. "/" .. require("ffi/sha2").md5(key) .. ".lua"
-end
-
---- Saves a list page in BookOrbit's saved-list store, in its format, without its per-save folder
---- scan (with hundreds of saved lists, that scan on every save is slow). Pair with pruneLists.
-function Tools.writeList(key, body, now)
-    if type(body) ~= "table" or not util.makePath(Tools.listDir()) then return false end
-    local path = Tools.listPath(key)
-    local store = require("luasettings"):open(path)
-    store:saveSetting("key", key)
-    store:saveSetting("saved_at", now or os.time())
-    store:saveSetting("body", body)
-    store:flush()
-    os.remove(path .. ".old")
-    return true
-end
-
---- Removes the oldest saved lists beyond `max` (one pass over the folder). Returns how many.
-function Tools.pruneLists(max)
-    local list = files(Tools.listDir(), "%.lua$")
-    local removed = 0
-    for _i, path in ipairs(Plan.excess(list, max)) do
-        if os.remove(path) then removed = removed + 1 end
-        os.remove(path .. ".old")
+--- Deletes the library copy, and the per-request saved lists older versions of this plugin (and
+--- BookOrbit itself) keep; the next sync builds the copy again. Returns how many files went.
+function Tools.clearCatalog()
+    local Store = require("enhancer_catalog_store")
+    require("enhancer_catalog").close()
+    local n = 0
+    for _i, path in ipairs({ Store.path(), Store.path() .. "-journal", Store.path() .. "-wal", Store.path() .. "-shm" }) do
+        if os.remove(path) then n = n + 1 end
     end
-    return removed
-end
-
---- Removes leftover .old backups beside saved lists: KOReader writes one each time a
---- page is saved over, and BookOrbit's pruning never looks at them.
-function Tools.removeListBackups()
-    return removeAll(files(Tools.listDir(), "%.old$"))
+    n = n + removeAll(files(Tools.listDir(), "%.lua$")) + removeAll(files(Tools.listDir(), "%.old$"))
+    logger.info("[enhancer] cache: cleared the library copy and saved lists")
+    return n
 end
 
 return Tools

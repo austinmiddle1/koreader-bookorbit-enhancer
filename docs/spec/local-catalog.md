@@ -100,3 +100,29 @@ emulator: the same screens, plus Wi-Fi up with the server unreachable.
 - Section `books` sort and filters: worth a ranked walk each, or leave out? (Leaving out for now.)
 - Will tied sort keys ever make descending differ visibly? (Checked by the compare.)
 - Does `libraryVersion` from the sweep (in `BookOrbitStateManager`) make a free second change signal?
+
+## Built (status)
+
+Implemented and verified in the emulator on the 531-book test library:
+
+- `catalog.sqlite3` is ~737 KB (the per-list files were ~12 MB on disk). One full walk takes ~15 s;
+  with nothing changed a sync is one probe request plus a refresh of the 100 most recently read books.
+- Five walks store the server's own orders as ranks: title asc, author asc and desc, series asc and
+  desc. Descending orders are stored, not derived, because the server's `desc` is not the ascending
+  order reversed (NULLS LAST and tie-breaks differ).
+- Compare harness (`catalog compare` dev command): 187 requests (every sort both directions, buckets
+  and rail jumps, status/format/ids filters, series and author pages with summaries, search for books,
+  authors and series, Series/Authors lists with paging and jumps) give identical answers, 0 differences.
+- Search offline: BookOrbit's three consecutive "Searching..." fetches (authors, series, books) are
+  recognised in `enhancer_bookorbit_hooks.lua` and answered from the catalog; `listSearch` counts as a
+  read path, so it never prompts for Wi-Fi. Matching is case- and accent-insensitive substring on title,
+  any author, series name.
+- Offline book lists come from the `listSavedPage(query, err)` fallback (the catalog first, then any page
+  BookOrbit saved itself); Series/Authors lists and shelves from the `fetch` wrapper.
+- The background cycle runs the catalog sync every time (`enhancer_prefetch.lua`); "Download everything"
+  forces a full walk. Covers can still be switched off separately.
+- Removed: `enhancer_prefetch_lists.lua`, the "Saved lists to keep" setting, the ListCache tuning.
+  "Clear library copy…" removes the catalog and old saved list files.
+
+Left out (falls through to BookOrbit's own behaviour): author photos/descriptions, collection and
+SmartScope contents, library shelves' contents, Series/Authors "books" sort and status filters.

@@ -127,12 +127,11 @@ local function finish(cycle, ok, why)
     WifiSync.reschedule()
 end
 
--- The cover download: after BookOrbit's own sync, while still connected, unless off or the
--- battery is low.
-local function prefetchWanted(bo, cycle)
+-- The library copy and cover download: after BookOrbit's own sync, while still connected, unless
+-- the battery is low. (Covers alone can be switched off; the library copy is what makes browsing
+-- and search work offline, so it always runs.)
+local function prefetchWanted(bo, _cycle)
     if not bo or not NetworkMgr:isConnected() then return false end
-    -- "Download everything" was asked for, so it runs even with background downloads off.
-    if not cycle.everything and not Config.get(settings(), "prefetch_covers") then return false end
     local cap, charging = battery()
     return Plan.allowPrefetch(cap, charging)
 end
@@ -144,7 +143,7 @@ local function startPrefetch(cycle, bo)
     local ok, err = pcall(function()
         require("enhancer_prefetch").start(bo, {
             quota = cycle.everything and math.huge or Config.effective(s, "prefetch_per_sync"),
-            lists_max = Config.effective(s, "saved_lists_max"),
+            covers = cycle.everything or Config.get(s, "prefetch_covers"),
             limit = Config.effective(s, "cover_limit"),
             everything = cycle.everything,
             is_alive = function() return WifiSync.cycle == cycle and not cycle.cancelled end,
@@ -153,7 +152,8 @@ local function startPrefetch(cycle, bo)
             cycle.prefetch_done = true
             local st = settings()
             st.prefetch_last = { at = os.time(), downloaded = result.downloaded or 0, failed = result.failed or 0,
-                lists = (result.sections or 0) + (result.entries or 0), skipped = result.skipped, error = result.error,
+                books = result.catalog and result.catalog.books or nil, skipped = result.skipped,
+                error = result.error or (result.catalog and result.catalog.error) or nil,
                 everything = cycle.everything or nil }
             G_reader_settings:saveSetting("bookorbit_enhancer", st)
             if cycle.everything and not cycle.cancelled then
@@ -162,7 +162,7 @@ local function startPrefetch(cycle, bo)
                 local _ = require("gettext")
                 UIManager:show(InfoMessage:new{
                     text = result.error and T(_("Stopped: %1."), tostring(result.error))
-                        or T(_("Done: %1 lists and %2 covers downloaded."), st.prefetch_last.lists, st.prefetch_last.downloaded),
+                        or T(_("Done: library copied, %1 covers downloaded."), st.prefetch_last.downloaded),
                     timeout = 8,
                 })
             end
@@ -359,7 +359,7 @@ function WifiSync.reschedule(delay)
 end
 
 --- "Sync now" from a menu: ignores the interval, still quiet. everything = also download all
---- covers and lists, ignoring the per-sync limits ("Download everything now").
+--- covers and the whole library copy, ignoring the per-sync limits ("Download everything now").
 function WifiSync.syncNow(everything)
     if WifiSync.cycle then return false end
     UIManager:unschedule(WifiSync.tick)

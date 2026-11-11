@@ -117,18 +117,6 @@ local function saveSection(self, query, body)
     local ListCache = listCache()
     if not ListCache then return end
     pcall(function() ListCache.put(ListCache.key(accountOf(self), query), body) end)
-    -- The page size depends on the screen and the view; the background sync needs it to
-    -- ask for pages under the same keys the list will use.
-    if query.size and (query._section == "series" or query._section == "authors") then
-        pcall(function()
-            local st = require("enhancer_config").store(G_reader_settings)
-            st.section_sizes = st.section_sizes or {}
-            if st.section_sizes[query._section] ~= query.size then
-                st.section_sizes[query._section] = query.size
-                G_reader_settings:flush()
-            end
-        end)
-    end
 end
 
 -- ------------------------------------------------------------ On device
@@ -300,25 +288,6 @@ local function install(Catalog)
         end
     end)
 
-    -- How many saved list pages BookOrbit keeps (it prunes at ListCache.MAX, read at
-    -- prune time), and the .old backup KOReader leaves beside each page it saves over:
-    -- BookOrbit's pruning never looks at those, so they would pile up.
-    local ListCache = listCache()
-    if ListCache then
-        Hooks.applySavedListsMax()
-        -- BookOrbit's put scans the whole folder on every save to prune it, which is slow with
-        -- hundreds of saved lists. Ours writes the same file and prunes every few saves.
-        local orig_put = ListCache.put
-        local puts = 0
-        ListCache.put = function(key, body, now)
-            local Tools = require("enhancer_cache_tools")
-            local ok_write, wrote = pcall(Tools.writeList, key, body, now)
-            if not (ok_write and wrote) then return orig_put(key, body, now) end
-            puts = puts + 1
-            if puts % 20 == 0 then pcall(Tools.pruneLists, ListCache.MAX) end
-        end
-    end
-
     -- BookOrbit learns the server's capabilities once per session, in memory.
     -- They change the list request (and so the saved page's key), so after a
     -- restart offline every saved list missed. Keep the last answer and reuse
@@ -403,14 +372,6 @@ local function install(Catalog)
             return orig(self, detail, ...)
         end
     end)
-end
-
--- Called at install and when the menu changes the setting.
-function Hooks.applySavedListsMax()
-    local ListCache = listCache()
-    if not ListCache then return end
-    local Config = require("enhancer_config")
-    ListCache.MAX = Config.effective(Config.store(G_reader_settings), "saved_lists_max")
 end
 
 -- BookOrbit trims its cover folder to the newest 600 files (and 900 as a hard cap) whenever its
