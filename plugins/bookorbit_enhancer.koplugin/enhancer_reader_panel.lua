@@ -6,7 +6,6 @@ The panel is a MenuPage that is not full-screen and paints only its bars, so the
 visible and re-renders live while a setting changes. Everything it does goes through KOReader's own events,
 the way ConfigDialog does, so the stock panels show the same values.
 --]]
-local Device = require("device")
 local Event = require("ui/event")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
@@ -136,12 +135,17 @@ local function build(page, sw, sh)
 
     -- ---- the bottom: the bar, or a sheet
     local bottom_y
-    if page.view == "aa" or page.view == "more" then
+    if page.view == "aa" or page.view == "more" or page.view == "light" then
         local iw = sw - 2 * mx
         local rows = {}
-        local title_text = page.view == "aa" and _("Reading") or _("More")
-        local close = MenuUI.iconButton("x", { kind = "view", view = false })
-        rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { text(title_text, { s = 18, b = true }), flex(0), close })
+        if page.view == "light" then
+            -- Brightness and warmth, one line each, no title.
+            for _i, row in ipairs(require("enhancer_light").rows(iw)) do rows[#rows + 1] = row end
+        else
+            local title_text = page.view == "aa" and _("Reading") or _("More")
+            local close = MenuUI.iconButton("x", { kind = "view", view = false })
+            rows[#rows + 1] = hstack({ w = iw, h = px(44) }, { text(title_text, { s = 18, b = true }), flex(0), close })
+        end
         if page.view == "aa" then
             local size = configurable(ui).font_size or defaults("DCREREADER_CONFIG_DEFAULT_FONT_SIZE") or 22
             local smaller, bigger = nextFontSize(ui, -1), nextFontSize(ui, 1)
@@ -162,13 +166,13 @@ local function build(page, sw, sh)
                 MenuUI.segmented(iw, edge, selectedMargins(ui), function(index) return { kind = "margins", index = index } end),
             })
             rows[#rows + 1] = MenuUI.row(iw, { label = _("All reading settings"), chevron = true, action = { kind = "stock_config" } })
-        else
+        elseif page.view == "more" then
             rows[#rows + 1] = MenuUI.row(iw, { icon = "list", label = _("All KOReader menus"), sub = _("Navigation, tools, search, settings"), chevron = true, action = { kind = "stock_menu" } })
             rows[#rows + 1] = MenuUI.row(iw, { icon = "sliders-horizontal", label = _("All reading settings"), sub = _("The full font, layout and display panel"), chevron = true, action = { kind = "stock_config" } })
         end
         local items = {}
         for _i, row in ipairs(rows) do
-            if #items > 0 then items[#items + 1] = space(nil, px(10)) end
+            if #items > 0 then items[#items + 1] = space(nil, px(page.view == "light" and 4 or 10)) end
             items[#items + 1] = row
         end
         local body = vstack({ w = iw }, items)
@@ -246,12 +250,17 @@ Panel.stock = { menu = nil, config = nil }
 local function onAction(page, action)
     local ui = page.ui
     local kind = action.kind
+    if require("enhancer_light").handle(action) then
+        page:refresh()
+        return
+    end
     if kind == "close" then
         page:close()
     elseif kind == "view" then
         page.view = action.view or nil
         page:refresh()
-    elseif kind == "aa" or kind == "more" then
+    elseif kind == "aa" or kind == "more" or kind == "brightness" then
+        if kind == "brightness" then kind = "light" end
         page.view = page.view == kind and nil or kind
         page:refresh()
     elseif kind == "size" then
@@ -272,12 +281,6 @@ local function onAction(page, action)
     elseif kind == "chapter" then
         ui:handleEvent(Event:new(action.delta < 0 and "GotoPrevChapter" or "GotoNextChapter"))
         page:refresh()
-    elseif kind == "brightness" then
-        page:close()
-        UIManager:nextTick(function()
-            local ok, FrontLightWidget = pcall(require, "ui/widget/frontlightwidget")
-            if ok and Device:hasFrontlight() then UIManager:show(FrontLightWidget:new{}) end
-        end)
     elseif kind == "library" then
         page:close()
         UIManager:nextTick(function()

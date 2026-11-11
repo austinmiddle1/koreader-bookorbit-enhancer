@@ -33,5 +33,10 @@ survive closing the book.
 **Panel widget.** `enhancer_reader_panel.lua`: a `MenuPage` subclass that is not full-screen and paints only
 its bars, so the book re-renders live behind the "Aa" sheet.
 
-**Later.** Font choice, alignment, brightness and warmth sheet (reuse KOReader's frontlight widget),
+**Light sheet.** `enhancer_light.lua`: brightness and warmth on one line each, hung from the bottom edge
+(compact, the page stays visible above it). It replaces KOReader's centred frontlight dialog everywhere
+(`Device:showLightDialog`: the Light gesture, BookOrbit's Light tile) and is the sun button's sheet in the
+reading panel. Tap a bar to set a level, +/- to step, the sun to switch the light off or on.
+
+**Later.** Font choice, alignment,
 bookmark and search buttons, time left, a setting to open from a middle tap as Kobo does.
