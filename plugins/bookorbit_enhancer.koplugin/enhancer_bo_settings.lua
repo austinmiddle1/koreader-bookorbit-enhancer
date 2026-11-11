@@ -49,6 +49,77 @@ local function findUpvalues(root, wanted)
     return found
 end
 
+-- The function and upvalue index holding a local named `name`, reached from `root`.
+local function findSlot(root, name)
+    local seen, queue, head = { [root] = true }, { root }, 1
+    while head <= #queue do
+        local fn = queue[head]
+        head = head + 1
+        local index = 1
+        while true do
+            local upname, value = debug.getupvalue(fn, index)
+            if not upname then break end
+            if upname == name and type(value) == "function" then return fn, index, value end
+            if type(value) == "function" and not seen[value] then
+                seen[value] = true
+                queue[#queue + 1] = value
+            end
+            index = index + 1
+        end
+    end
+    return nil
+end
+
+local function confirm(title, text, ok_label, on_ok)
+    require("bookorbit_dialog_ui").confirm{ title = title, text = text, ok_label = ok_label, on_ok = on_ok }
+end
+
+-- ------------------------------------------------------------ power
+-- The same choices as KOReader's Exit menu (frontend/ui/elements/common_exit_menu_table.lua), for what
+-- this device can do.
+local function powerChoices()
+    local Device = require("device")
+    local out = {}
+    if Device:canSuspend() then out[#out + 1] = { id = "sleep", icon = "moon", label = _("Sleep") } end
+    if Device:canRestart() then out[#out + 1] = { id = "restart", icon = "rotate-ccw", label = _("Restart KOReader") } end
+    out[#out + 1] = { id = "exit", icon = "log-out", label = _("Exit KOReader") }
+    if Device:canReboot() then out[#out + 1] = { id = "reboot", icon = "refresh-cw", label = _("Reboot the device") } end
+    if Device:canPowerOff() then out[#out + 1] = { id = "poweroff", icon = "zap", label = _("Power off") } end
+    return out
+end
+
+local function powerSection(w, compact)
+    local MenuUI, BoardUI, BoardMetrics = require("bookorbit_menu_ui"), require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local iw = MenuUI.rowsIn(w)
+    local rows = {}
+    for _i, choice in ipairs(powerChoices()) do
+        rows[#rows + 1] = MenuUI.row(iw, { icon = choice.icon, label = choice.label, h = compact and 48 or nil,
+            action = { kind = "enh_power", what = choice.id } })
+    end
+    return { BoardUI.space(nil, BoardMetrics.px(16)), MenuUI.section(w, _("Power"), MenuUI.group(w, rows)), BoardUI.space(nil, BoardMetrics.px(12)) }
+end
+
+local function power(page, what)
+    local Event = require("ui/event")
+    if what == "sleep" then
+        UIManager:suspend()
+    elseif what == "restart" then
+        confirm(_("Restart KOReader?"), _("KOReader closes and starts again."), _("Restart"), function()
+            page:close()
+            UIManager:broadcastEvent(Event:new("Restart"))
+        end)
+    elseif what == "exit" then
+        confirm(_("Exit KOReader?"), _("KOReader closes."), _("Exit"), function()
+            page:close()
+            UIManager:broadcastEvent(Event:new("Exit"))
+        end)
+    elseif what == "reboot" then
+        UIManager:askForReboot()
+    elseif what == "poweroff" then
+        UIManager:askForPowerOff()
+    end
+end
+
 -- ------------------------------------------------------------ the group's body
 local function modules()
     return {
@@ -192,10 +263,6 @@ local function summary()
 end
 
 -- ------------------------------------------------------------ actions
-local function confirm(title, text, ok_label, on_ok)
-    require("bookorbit_dialog_ui").confirm{ title = title, text = text, ok_label = ok_label, on_ok = on_ok }
-end
-
 local function save() pcall(function() G_reader_settings:flush() end) end
 
 local function startEverything(page)
@@ -219,7 +286,9 @@ local function handle(page, action)
     local kind = action.kind
     local WifiSync = require("enhancer_wifisync")
     local st = store()
-    if kind == "enh_everything" then
+    if kind == "enh_power" then
+        power(page, action.what)
+    elseif kind == "enh_everything" then
         confirm(_("Copy the whole library?"),
             _("Copies the books, Series, Authors and search data and downloads every cover. This ignores the per-sync limits, can take several minutes, and uses Wi-Fi and battery the whole time."),
             _("Download"), function() startEverything(page) end)
@@ -276,6 +345,23 @@ function BoSettings.install()
     })
     table.insert(tables.GROUPS, VIEW)
     tables.BODIES[VIEW] = body
+
+    -- Power choices at the bottom of the Settings list (the root page, and the list beside the groups).
+    local holder, index, list = findSlot(SettingsPage.open, "settingsList")
+    if holder then
+        debug.setupvalue(holder, index, function(page, w, compact)
+            local items = list(page, w, compact)
+            local fine, extra = pcall(powerSection, w, compact)
+            if fine then
+                for _i, item in ipairs(extra) do items[#items + 1] = item end
+            else
+                logger.err("[enhancer] settings page: power section failed:", extra)
+            end
+            return items
+        end)
+    else
+        logger.warn("[enhancer] settings page: Settings list not found, power choices not added")
+    end
 
     local orig_open = SettingsPage.open
     SettingsPage.open = function(...)
