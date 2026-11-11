@@ -58,7 +58,7 @@ local function run(bo, opts)
 
     -- The library copy that answers lists and search offline; cheap when nothing changed.
     local ok_catalog, copied = pcall(function()
-        return require("enhancer_catalog_sync").run(client, { alive = alive, force = opts.everything,
+        return require("enhancer_catalog_sync").run(client, { alive = alive, force = true,  -- every sync, not only when something seems to have changed
             account = tostring(client.server_url) .. "|" .. tostring(client.username),
             progress = function() if opts.progress then opts.progress{ phase = "catalog" } end end })
     end)

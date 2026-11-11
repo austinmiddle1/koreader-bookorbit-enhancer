@@ -21,6 +21,25 @@ local function try(what, fn, ...)
     return ok
 end
 
+-- Every connection on the Kobo (the Wi-Fi tile, a prompt, our background sync) gets its address through
+-- our script: KOReader's, minus dhcpcd's ARP probing, with the stock script as the fallback.
+local fast_dhcp_installed = false
+local function installFastDhcp()
+    if fast_dhcp_installed then return end
+    local Device = require("device")
+    local NetworkMgr = require("ui/network/manager")
+    if not Device:isKobo() or type(NetworkMgr.obtainIP) ~= "function" then return end
+    fast_dhcp_installed = true
+    local stock = NetworkMgr.obtainIP
+    NetworkMgr.obtainIP = function(self, ...)
+        if isDisabled() then return stock(self, ...) end
+        local script = "plugins/bookorbit_enhancer.koplugin/enhancer_obtain_ip.sh"
+        if lfs.attributes(script, "mode") ~= "file" then return stock(self, ...) end
+        return os.execute(string.format("sh '%s' '%s'", script, lfs.currentdir()))
+    end
+    logger.info("[enhancer] faster address lookup installed")
+end
+
 function Enhancer:init()
     -- Dev-only (needs BOE_DEV_INPUT, which only emu.sh sets): kept outside the kill
     -- switch so the emulator can still be driven to test with the Enhancer off.
@@ -31,12 +50,14 @@ function Enhancer:init()
     end
     self.enabled = true
     logger.info("[enhancer] loaded")
+    try("faster DHCP", installFastDhcp)
     try("offline hooks", function() require("enhancer_bookorbit_hooks").install() end)
     try("wifisync attach", function() require("enhancer_wifisync").attach(self.ui) end)
     -- BookOrbit's instance may be created after ours.
     UIManager:nextTick(function()
         try("plugin hooks", function() require("enhancer_bookorbit_hooks").installPlugin(self.ui.bookorbit) end)
         try("defaults", function() self:applyDefaults(false) end)
+        try("settings page group", function() require("enhancer_bo_settings").install() end)
     end)
     self.ui.menu:registerToMainMenu(self)
 end

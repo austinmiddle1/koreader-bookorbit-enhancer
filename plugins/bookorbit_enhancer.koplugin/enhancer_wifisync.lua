@@ -271,9 +271,9 @@ local function quietConnect(cycle, on_connected)
             NetworkMgr.pending_connection = false
             return finish(cycle, false, "no_network")
         end
-        UIManager:scheduleIn(1, poll)
+        UIManager:scheduleIn(0.5, poll)
     end
-    UIManager:scheduleIn(2, poll)
+    UIManager:scheduleIn(1, poll)
 end
 
 local function connect(cycle)

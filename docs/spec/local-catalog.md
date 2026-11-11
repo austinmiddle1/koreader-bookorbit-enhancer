@@ -119,8 +119,14 @@ Implemented and verified in the emulator on the 531-book test library:
   any author, series name.
 - Offline book lists come from the `listSavedPage(query, err)` fallback (the catalog first, then any page
   BookOrbit saved itself); Series/Authors lists and shelves from the `fetch` wrapper.
-- The background cycle runs the catalog sync every time (`enhancer_prefetch.lua`); "Download everything"
-  forces a full walk. Covers can still be switched off separately.
+- Every background sync walks the whole library again (`enhancer_prefetch.lua`, ~15 s emulator, ~18 s on
+  the Kobo), not only when the probe sees a change: a probe can miss edits that don't touch the top
+  `updatedAt`. Covers can still be switched off separately. The dev command `catalog syncquick` keeps the
+  probe-only path.
+- The same options live in BookOrbit's own Settings page as an "Offline & library" group
+  (`enhancer_bo_settings.lua`): it adds to BookOrbit's local CATEGORIES/GROUPS/BODIES tables, found
+  through function upvalues, and wraps `Settings.open` so `enh_*` taps reach us. If the tables aren't
+  found it logs and the group is missing; Tools > BookOrbit Enhancer still has everything.
 - Removed: `enhancer_prefetch_lists.lua`, the "Saved lists to keep" setting, the ListCache tuning.
   "Clear library copy…" removes the catalog and old saved list files.
 

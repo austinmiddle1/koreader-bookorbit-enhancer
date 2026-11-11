@@ -160,8 +160,15 @@ end
 local function libraryText()
     local lib = require("enhancer_cache_tools").catalogStats()
     if not lib then return _("Library copy: none yet") end
-    return T(_("Library copy: %1 books (%2)"), thousands(lib.books), util.getFriendlySize(lib.bytes) or "0 B")
+    local when = lib.at and require("datetime").secondsToDateTime(lib.at)
+    local text = T(_("Library copy: %1 books (%2)"), thousands(lib.books), util.getFriendlySize(lib.bytes) or "0 B")
+    return when and (text .. T(_(", updated %1"), when)) or text
 end
+Menu.libraryText = libraryText
+
+Menu.lastSyncText = lastSyncText
+Menu.coversText = nowText
+Menu.thousands = thousands
 
 local function lastCoversText()
     local last = settings().prefetch_last
