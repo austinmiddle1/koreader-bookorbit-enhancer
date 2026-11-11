@@ -324,7 +324,16 @@ local function handle(page, action)
     local kind = action.kind
     local WifiSync = require("enhancer_wifisync")
     local st = store()
-    if kind == "enh_exit" then
+    if kind == "enh_home_default" then
+        confirm(_("Use the Enhancer's Home layout?"), _("Your Home pages are replaced with the Enhancer's four pages (Home, Insights, Library, Decor)."), _("Replace"), function()
+            local fine, err = pcall(function()
+                local board = require("enhancer_defaults").board()
+                page.plugin:applyBoardSetting(page.catalog, function() return board end)
+            end)
+            if not fine then logger.err("[enhancer] settings page: Home layout reset failed:", err) end
+            page:refresh()
+        end)
+    elseif kind == "enh_exit" then
         openExitPage(page.plugin, page.catalog)
     elseif kind == "enh_everything" then
         confirm(_("Copy the whole library?"),
@@ -383,6 +392,27 @@ function BoSettings.install()
     })
     table.insert(tables.GROUPS, VIEW)
     tables.BODIES[VIEW] = body
+
+    -- BookOrbit's Home group gets a row for the Enhancer's layout, below its own.
+    local home_body = tables.BODIES.home
+    if type(home_body) == "function" then
+        tables.BODIES.home = function(page, w, embedded)
+            local items = home_body(page, w, embedded)
+            local fine, extra = pcall(function()
+                local MenuUI, BoardUI = require("bookorbit_menu_ui"), require("bookorbit_board_ui")
+                local px = require("bookorbit_board_metrics").px
+                local row = MenuUI.row(MenuUI.rowsIn(w), { icon = "layout-grid", label = _("Enhancer's Home layout"),
+                    sub = _("Home, Insights, Library and Decor pages"), sublines = 2, chevron = true, action = { kind = "enh_home_default" } })
+                return { BoardUI.space(nil, px(16)), MenuUI.section(w, _("Enhancer"), MenuUI.group(w, { row })) }
+            end)
+            if fine then
+                for _i, item in ipairs(extra) do items[#items + 1] = item end
+            else
+                logger.err("[enhancer] settings page: Home row failed:", extra)
+            end
+            return items
+        end
+    end
 
     -- An Exit row at the end of the Help group (the one whose first row opens Sync status), on the root
     -- page and in the list beside the groups. The group is built inside settingsList, so for the length of

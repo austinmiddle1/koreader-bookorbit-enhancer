@@ -5,7 +5,7 @@ the version it arrived in, so a new one is applied without resetting ones you
 have since changed. Bump VERSION when adding one. Plain tables in, so it is
 unit tested with busted (tests/defaults_spec.lua).
 --]]
-local Defaults = { VERSION = 3, KEY = "bookorbit_enhancer" }
+local Defaults = { VERSION = 4, KEY = "bookorbit_enhancer" }
 
 --- A fresh copy of the Enhancer's default Home layout (enhancer_default_board.lua).
 function Defaults.board()
@@ -49,9 +49,10 @@ function Defaults.apply(reader_settings, bo_settings, force)
         bo_settings.catalog_auto_open = "home"
     end)
 
-    -- The Home layout, on a fresh install only: a board you have already saved is never replaced here
-    -- (Tools > BookOrbit Enhancer > Reset Home layout does that on request).
-    if (force or 3 > applied) and bo_settings.catalog_board == nil then
+    -- The Home layout: on a fresh install, and once more (version 4) over a board saved before the Enhancer
+    -- shipped one, because the developer's own layout is meant to be the default on their Kobo too. After
+    -- that a board you save is never replaced here (Reset Home layout does that on request).
+    if (3 > applied and bo_settings.catalog_board == nil) or 4 > applied then
         bo_settings.catalog_board = Defaults.board()
         table.insert(changes, "home layout")
     end

@@ -138,6 +138,10 @@ local function class()
     local MenuPage = require("bookorbit_menu_page")
     LightPage = MenuPage:extend{ name = "enhancer_light", covers_fullscreen = false }
     function LightPage:paintTo(bb, x, y) self[1]:paintTo(bb, x, y) end
+    function LightPage:refresh(mode)
+        self:rebuild()
+        UIManager:setDirty("all", function() return mode or "ui", self.dimen end)
+    end
     function LightPage:onSuspend() self:close() end
     function LightPage:onSetDimensions() self:close() end
     return LightPage
@@ -172,8 +176,19 @@ end
 local current
 
 --- Opens the sheet over whatever is showing (the reader, the home page).
+function Light.close()
+    if current and not current.closed then current:close() end
+end
+
 function Light.open()
     if current and not current.closed then return true end
+    -- The reading panel is up: its own sheet changes to the light, instead of this one piling on top.
+    local ok_panel, Panel = pcall(require, "enhancer_reader_panel")
+    if ok_panel and Panel.isOpen() then
+        Panel.current.view = "light"
+        Panel.current:refresh()
+        return true
+    end
     local ok, MenuPage = pcall(require, "bookorbit_menu_page")
     if not ok or not MenuPage then return false end
     local fine, page = pcall(function()

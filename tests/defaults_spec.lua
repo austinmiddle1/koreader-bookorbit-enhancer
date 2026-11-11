@@ -47,7 +47,8 @@ describe("defaults", function()
     it("reports only what changed", function()
         local rs, bo = fake(), { auto_sync = true, skip_sync_when_offline = true, catalog_auto_open = "home", catalog_board = {} }
         rs.store.wifi_enable_action = "turn_on"
-        assert.are.same({}, Defaults.apply(rs, bo))
+        rs.store.bookorbit_enhancer = { defaults_version = Defaults.VERSION }
+        assert.are.same({}, Defaults.apply(rs, bo, true))
     end)
 
     it("does nothing, and does not mark itself applied, without BookOrbit", function()
@@ -69,14 +70,18 @@ describe("defaults", function()
         local rs, bo = fake(), { auto_sync = false, catalog_auto_open = "off", catalog_board = {} }
         rs.store.bookorbit_enhancer = { defaults_version = 1 }
         local changes = Defaults.apply(rs, bo)
-        assert.are.same({ "catalog_auto_open" }, changes)
+        assert.are.same({ "catalog_auto_open", "home layout" }, changes)
+        assert.are.equal("reader", bo.catalog_board.preset)
         assert.is_false(bo.auto_sync)
         assert.are.equal("home", bo.catalog_auto_open)
     end)
 
-    it("gives a fresh install the Enhancer's Home layout but never replaces a saved one", function()
+    it("gives the Enhancer's Home layout to a fresh install and once to an older one, then never replaces a saved one", function()
         local mine = { preset = "stats", custom = {} }
         local rs, bo = fake(), { catalog_board = mine }
+        Defaults.apply(rs, bo)           -- older install: replaced once
+        assert.are_not.equal(mine, bo.catalog_board)
+        bo.catalog_board = mine           -- the reader saves their own afterwards
         Defaults.apply(rs, bo, true)
         assert.are.equal(mine, bo.catalog_board)
         local fresh_rs, fresh = fake(), {}

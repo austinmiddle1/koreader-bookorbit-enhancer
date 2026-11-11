@@ -146,21 +146,21 @@ local function build(page, sw, sh)
     local top_h = px(64)
     local back = MenuUI.iconButton("chevron-left", { kind = "library" }, { size = 26, sw = 2.25 })
     local sun = MenuUI.iconButton("sun", { kind = "brightness" }, { size = 22 })
-    local aa_w, aa_h = px(54), px(40)
-    local aa = BoardUI.hit(BoardUI.box({ w = aa_w, h = aa_h, radius = px(10), border = hair, border_col = INK.black,
-        bg = page.view == "aa" and INK.black or INK.white },
-        hstack({ w = aa_w, h = aa_h }, { flex(0), text("Aa", { s = 17, b = true, col = page.view == "aa" and INK.white or INK.black }), flex(0) })),
-        { kind = "aa" })
+    -- Like the other buttons: no outline. Open, it is filled, so you can see which sheet is up.
+    local aa_w, aa_h = px(44), px(44)
+    local aa_on = page.view == "aa"
+    local aa_label = hstack({ w = aa_w, h = aa_h }, { flex(0), text("Aa", { s = 18, b = true, col = aa_on and INK.white or INK.black }), flex(0) })
+    local aa = BoardUI.hit(aa_on and BoardUI.box({ w = aa_w, h = aa_h, radius = px(10), bg = INK.black }, aa_label) or aa_label, { kind = "aa" })
     local more = MenuUI.iconButton("ellipsis", { kind = "more" }, { size = 22 })
     local search = MenuUI.iconButton("search", { kind = "search" }, { size = 22 })
-    local right_w = search:getSize().w + sun:getSize().w + aa_w + more:getSize().w + px(16)
+    local right_w = search:getSize().w + sun:getSize().w + aa_w + more:getSize().w
     local title_w = sw - mx - back:getSize().w - right_w - mx
     local title = vstack({ w = title_w }, {
         text(st.title or "", { s = 16, b = true, w = title_w, data = true }),
         st.chapter and st.chapter ~= "" and text(st.chapter, { s = 12, col = INK.g4, w = title_w, data = true }) or false,
     })
     local top = hstack({ w = sw, h = top_h }, {
-        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, sun, space(px(8), 1), aa, space(px(8), 1), more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
+        space(math.max(1, mx - MenuUI.tapInset(26)), 1), back, title, flex(0), search, sun, aa, more, space(math.max(1, mx - math.floor(px(44) / 4)), 1),
     })
     band(0, top_h, top, false)
 
@@ -286,6 +286,12 @@ local function class()
     function ReaderPanel:paintTo(bb, x, y)
         self[1]:paintTo(bb, x, y)
     end
+    -- A sheet that gets smaller (Aa to Light) leaves the old one's pixels on the page, which isn't redrawn
+    -- unless it's marked dirty too, so a redraw covers the book as well.
+    function ReaderPanel:refresh(mode)
+        self:rebuild()
+        UIManager:setDirty("all", function() return mode or "ui", self.dimen end)
+    end
     -- The panel can't outlive what it's over.
     function ReaderPanel:onSuspend() self:close() end
     function ReaderPanel:onSetDimensions() self:close() end
@@ -375,6 +381,7 @@ end
 --- Opens the panel over the book. view: nil for the bars, "aa" for the sheet. Returns false if it can't.
 function Panel.open(ui, view)
     if Panel.isOpen() then return true end
+    pcall(function() require("enhancer_light").close() end)
     local ok, MenuPage = pcall(require, "bookorbit_menu_page")
     if not ok or not MenuPage then return false end
     local Class = class()
