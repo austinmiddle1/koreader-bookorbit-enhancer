@@ -14,6 +14,7 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
   "On device" always opens.
 - Modular home pages: add, delete, rename, reorder (spec: `docs/spec/home-pages.md`).
 - Offline cache and settings menu: Series/Authors/Shelves saved, covers fetched during sync (spec: `docs/spec/offline-cache-and-settings.md`).
+- Local catalog (next): one SQLite copy of the library answers the lists offline, replacing the per-list files (spec: `docs/spec/local-catalog.md`).
 
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
