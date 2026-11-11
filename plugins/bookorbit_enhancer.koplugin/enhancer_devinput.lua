@@ -6,7 +6,7 @@ never runs on the device.
 
 Command file: one command per line, e.g. "tap 100 260", "hold 100 260",
 "swipe 300 400 west" (direction: north/south/east/west), "text Some words" (types into the
-dialog on top), "shot /abs/path.png"
+dialog on top), "catalog sync|syncquick|compare" (the local catalog's dev commands), "shot /abs/path.png"
 (saves KOReader's framebuffer; window captures from XWayland can be stale).
 --]]
 local Event = require("ui/event")
@@ -24,6 +24,24 @@ local function dispatch(line)
     if shot_path then
         UIManager:forceRePaint()  -- flush pending paints first
         require("device").screen:shot(shot_path)
+        return
+    end
+    local verb = line:match("^catalog%s+(%a+)")
+    if verb then
+        require("enhancer_catalog_dev").run(verb)
+        return
+    end
+    local net = line:match("^net%s+(%a+)")
+    if net then
+        -- Emulator only: pretend Wi-Fi is off ("net off") or back to the real state ("net on").
+        local NetworkMgr = require("ui/network/manager")
+        if net == "off" then
+            DevInput.real_is_connected = DevInput.real_is_connected or NetworkMgr.isConnected
+            NetworkMgr.isConnected = function() return false end
+        elseif DevInput.real_is_connected then
+            NetworkMgr.isConnected = DevInput.real_is_connected
+        end
+        logger.info("[enhancer] devinput: network", net)
         return
     end
     local text = line:match("^text%s+(.+)$")

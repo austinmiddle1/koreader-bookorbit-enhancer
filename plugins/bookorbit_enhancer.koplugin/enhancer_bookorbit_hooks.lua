@@ -17,7 +17,7 @@ local OFFLINE = "offline"
 -- Read paths: offline, these run against saved pages instead of prompting.
 local READ_PATHS = {
     "loadBooks", "loadSection", "loadShelves", "loadDashboardRoot",
-    "refreshCurrent", "loadAdjacentPageBook",
+    "refreshCurrent", "loadAdjacentPageBook", "listSearch",
 }
 
 local function offline() return not NetworkMgr:isConnected() end
@@ -74,11 +74,36 @@ local function sectionQuery(self, text)
         for k, v in pairs(params) do query[k] = v end
         return query
     end
+    if req.kind == "search" then
+        -- the search screen asks authors, then series, then books, all labelled "Searching..."
+        req.n = req.n + 1
+        if req.n >= 3 then self._enh_req = nil end
+        if req.n == 1 then return { _section = "authors", _search = true, q = req.q, size = 12 } end
+        if req.n == 2 then return { _section = "series", _search = true, q = req.q, size = 12 } end
+        return { _books = true, _search = true, q = req.q, sort = "title", page = 1, size = 48 }
+    end
     -- shelves: three fetches with one label, one per section, in order
     req.n = req.n + 1
     local section = req.sections[req.n]
     if req.n >= #req.sections then self._enh_req = nil end
     return section and { _section = section } or nil
+end
+
+-- The local catalog's answer to a section request (Series, Authors, shelves, search), or nil.
+local function catalogSection(query)
+    local ok, answer = pcall(function()
+        local LocalCatalog = require("enhancer_catalog")
+        local params = {}
+        for k, v in pairs(query) do
+            if k:sub(1, 1) ~= "_" then params[k] = v end
+        end
+        if query._books then return LocalCatalog.answerBooks(params) end
+        if query._section == "series" or query._section == "authors" then
+            return LocalCatalog.answerSection(query._section, params)
+        end
+        return LocalCatalog.answerShelf(query._section)
+    end)
+    return ok and answer or nil
 end
 
 local function savedSection(self, query)
@@ -186,6 +211,11 @@ local function install(Catalog)
         return function(self, text, fn, opts)
             local query = self._enh_req and sectionQuery(self, text) or nil
             if offline() then
+                local local_body = query and catalogSection(query)
+                if local_body then
+                    logger.info("[enhancer] hooks: offline, answered from the local catalog:", query._section or "books")
+                    return local_body
+                end
                 local saved = query and savedSection(self, query)
                 if saved then
                     logger.info("[enhancer] hooks: offline, showing the saved", query._section, "list")
@@ -199,7 +229,7 @@ local function install(Catalog)
                 return nil, OFFLINE
             end
             local body, err, errbody = orig(self, text, fn, opts)
-            if query and type(body) == "table" and not err then saveSection(self, query, body) end
+            if query and not query._search and type(body) == "table" and not err then saveSection(self, query, body) end
             return body, err, errbody
         end
     end)
@@ -221,6 +251,29 @@ local function install(Catalog)
             self._enh_req = { kind = "shelves", n = 0, text = _("Opening shelves…"),
                 sections = { "libraries", "collections", "smart-scopes" } }
             return orig(self, opts)
+        end
+    end)
+
+    wrap(Catalog, "listSearch", function(orig)
+        return function(self, q, opts)
+            q = require("util").trim(q or "")
+            self._enh_req = { kind = "search", n = 0, q = q, text = _("Searching...") }
+            return orig(self, q, opts)
+        end
+    end)
+
+    -- A book list the server didn't answer: the local catalog first, then the page saved earlier.
+    wrap(Catalog, "listSavedPage", function(orig)
+        return function(self, query, err)
+            if type(err) ~= "number" then
+                local ok, body = pcall(function() return require("enhancer_catalog").answerBooks(query) end)
+                if ok and body then
+                    local synced = require("enhancer_catalog").syncedAt() or os.time()
+                    logger.info("[enhancer] hooks: book list answered from the local catalog")
+                    return { body = body, saved_at = synced }
+                end
+            end
+            return orig(self, query, err)
         end
     end)
 
