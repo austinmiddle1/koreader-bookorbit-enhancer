@@ -412,6 +412,9 @@ local function install(Catalog)
             local book_id = item and (item.book_id or (item.book and item.book.id))
             if not book_id or not offline() then return orig(self, item) end
             if self:cachedBookDetail(book_id) then return orig(self, item) end
+            -- A book from the details store: its page (the sheet is redirected to it).
+            local ok_page, detail = pcall(function() return require("enhancer_book_page").detailFor(self, book_id) end)
+            if ok_page and detail then return self:showBookActionSheet(detail, { allow_select = item.kind == "book" and self:bookMode() }) end
             return self:showRetry(OFFLINE, function() orig(self, item) end)
         end)
     end)

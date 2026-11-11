@@ -37,6 +37,12 @@ function BookPage.detailFor(catalog, book_id)
     return stored
 end
 
+--- True if the store can answer for this catalog's account (books may then open from their lists offline).
+function BookPage.available(catalog)
+    local ok, yes = pcall(function() return require("enhancer_details").belongsTo(accountOf(catalog)) end)
+    return ok and yes == true
+end
+
 --- Shows the page from the store. Returns false if the book isn't stored.
 function BookPage.show(catalog, book_id, opts)
     local detail = BookPage.detailFor(catalog, book_id)
@@ -51,23 +57,21 @@ end
 local function queueButton(catalog, d, detail)
     local p = d.primary
     if not p or d.on_device or not detail or detail.id == nil then return end
-    local Queue = require("enhancer_queue")
-    local account = accountOf(catalog)
-    if Queue.has(account, detail.id) then
+    -- "offline": no Wi-Fi. "download" on a page from the store: Wi-Fi is up but the server didn't answer.
+    -- With the server answering, Download works at once, as in BookOrbit.
+    if not (p.kind == "offline" or (p.kind == "download" and detail._enh_offline)) then return end
+    -- BookOrbit's "offline" button names no file; the page's first usable one is what it would download.
+    local entry = p.entry or (d.usable and d.usable[1])
+    if not (entry and entry.file) then return end
+    if require("enhancer_queue").has(accountOf(catalog), detail.id) then
         d.primary = { kind = "queued", icon = "clock", labels = { _("Queued · tap to cancel"), _("Queued") } }
         return
     end
-    -- "offline": no Wi-Fi. "download": Wi-Fi up, but this page came from the store (the server didn't answer).
-    if p.kind == "offline" or (p.kind == "download" and detail._enh_offline) then
-        -- BookOrbit's "offline" button names no file; the page's first usable one is what it would download.
-        local entry = p.entry or (d.usable and d.usable[1])
-        if not (entry and entry.file) then return end
-        local labels = {}
-        if entry.size then labels[#labels + 1] = T(_("Queue download · %1"), entry.size) end
-        labels[#labels + 1] = _("Queue download")
-        labels[#labels + 1] = _("Queue")
-        d.primary = { kind = "queue", icon = "download", labels = labels, entry = entry }
-    end
+    local labels = {}
+    if entry.size then labels[#labels + 1] = T(_("Queue download · %1"), entry.size) end
+    labels[#labels + 1] = _("Queue download")
+    labels[#labels + 1] = _("Queue")
+    d.primary = { kind = "queue", icon = "download", labels = labels, entry = entry }
 end
 
 local function wrap(class, name, make)
@@ -172,7 +176,65 @@ function BookPage.install(Catalog)
                 end
                 items = kept
             end
+            -- BookOrbit keeps a parallel list for the keyboard/focus order: rebuild it from the final rows.
+            self._detail_menu_items = {}
+            for _i, item in ipairs(items) do
+                self._detail_menu_items[#self._detail_menu_items + 1] = { icon = item.icon, label = item.label, separator = item.separator }
+            end
             return items
+        end
+    end) and fine
+
+    -- Offline lists: BookOrbit refuses books that aren't on the device (a toast, covers dimmed). With the
+    -- details store every book has a page, so tapping opens it and nothing is dimmed.
+    fine = wrap(Catalog, "listRun", function(orig)
+        return function(self, action, region, hold)
+            local context = self.current_context or {}
+            if not hold and action and action.kind == "open-book" and action.book and context.list_offline
+                    and not (self.isBulkSelectionActive and self:isBulkSelectionActive()) and BookPage.available(self) then
+                local path = self:onDeviceBookPath(action.book)
+                if not (type(path) == "string" and path ~= "") then
+                    return self:loadBookDetail(action.book.id)
+                end
+            end
+            return orig(self, action, region, hold)
+        end
+    end) and fine
+    fine = wrap(Catalog, "listEnv", function(orig)
+        return function(self, ...)
+            local env = orig(self, ...)
+            if type(env) == "table" and env.offline and BookPage.available(self) then env.offline = false end
+            return env
+        end
+    end) and fine
+    fine = wrap(Catalog, "listOfflineBand", function(orig)
+        return function(self, ...)
+            local band = orig(self, ...)
+            if type(band) == "table" and type(band.note) == "string" and BookPage.available(self) then
+                band.note = band.note:gsub("Books on this device open%.", _("Tap a book for its page."))
+            end
+            return band
+        end
+    end) and fine
+
+    -- A page from the store always reads as the offline cache, whichever path opened it.
+    fine = wrap(Catalog, "showBookDetail", function(orig)
+        return function(self, detail, opts)
+            if type(detail) == "table" and detail._enh_offline then
+                opts = opts or {}
+                opts.stale = true
+            end
+            return orig(self, detail, opts)
+        end
+    end) and fine
+
+    -- The long-press sheet downloads straight away: for a book from the store, open its full page instead.
+    fine = wrap(Catalog, "showBookActionSheet", function(orig)
+        return function(self, detail, opts)
+            if type(detail) == "table" and detail._enh_offline then
+                return self:showBookDetail(detail, { push = true })
+            end
+            return orig(self, detail, opts)
         end
     end) and fine
 
@@ -180,7 +242,7 @@ function BookPage.install(Catalog)
     fine = wrap(Catalog, "fetchDeliveryBook", function(orig)
         return function(self, book_id, ...)
             local body, err, errbody = orig(self, book_id, ...)
-            if body or BookPage.strict or not err or err == "cancelled" or type(err) == "number" then return body, err, errbody end
+            if body or not err or err == "cancelled" or type(err) == "number" then return body, err, errbody end
             local detail = BookPage.detailFor(self, book_id)
             if detail then
                 logger.info("[enhancer] book page: server unreachable, book", book_id, "from the details store")
@@ -190,7 +252,7 @@ function BookPage.install(Catalog)
         end
     end) and fine
 
-    BookPage.installed = fine
+    BookPage.installed = true  -- wrapped once whatever happened; Health reports the result
     return fine
 end
 

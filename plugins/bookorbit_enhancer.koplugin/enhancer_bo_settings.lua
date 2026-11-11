@@ -293,7 +293,7 @@ local function body(page, w, embedded)
     local clear = {
         MenuUI.row(iw, { icon = "trash", label = _("Clear covers…"), chevron = true, action = { kind = "enh_clear_covers" } }),
         MenuUI.row(iw, { icon = "trash", label = _("Clear library copy…"),
-            sub = _("Browsing and search offline stop until the next sync"), sublines = 2, chevron = true, action = { kind = "enh_clear_library" } }),
+            sub = _("Browsing, search and book pages offline stop until the next syncs copy them again"), sublines = 2, chevron = true, action = { kind = "enh_clear_library" } }),
     }
 
     if running then watch(page) end

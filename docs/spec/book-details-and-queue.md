@@ -45,6 +45,14 @@ Offline, a page from the store has no Download options row; the star rating says
 (no offline queue for it yet); Mark as read / Want to read / the status sheet are queued. A change still
 waiting is written into every new library copy, so it never flips back before it is sent.
 
+Offline lists: BookOrbit refused books not on the device (a toast, dimmed covers, "Books on this device
+open"). With the store, tapping or long-pressing any book opens its page, nothing is dimmed, and the band
+reads "Tap a book for its page" (wraps on `listRun`, `listEnv`, `listOfflineBand`, `showBookActionSheet`).
+A page from the store always reads "Offline cache" (wrap on `showBookDetail`), even with Wi-Fi up and the
+server down. Online, a book still queued shows the normal Download (it downloads at once; the runner then
+finds it on the device and drops the entry). Known quirk: a series page's "Start book 1" button opens the
+book's page when the book isn't on the device.
+
 ## Decisions to revisit
 - Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.
 - 150 details per sync, 3 books per sync: both are constants, easy to raise.
