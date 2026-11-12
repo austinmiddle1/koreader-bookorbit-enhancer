@@ -92,8 +92,32 @@ function Enhancer:init()
         tryFeature("requests widget", "feat_requests", function() return require("enhancer_requests_widget").install() end)
         try("board tiles", function() return require("enhancer_board_tiles").install() end)
         try("settings page group", function() return require("enhancer_bo_settings").install() end)
+        try("version check", function() self:checkVersions() end)
     end)
     self.ui.menu:registerToMainMenu(self)
+end
+
+-- Says so, once per pair of versions, when KOReader or the BookOrbit plugin isn't the version this was built for
+-- (enhancer_compat.lua), and lists it on the Health page.
+function Enhancer:checkVersions()
+    local Compat = require("enhancer_compat")
+    local rev = require("version"):getCurrentRevision()
+    local bo = self.ui and self.ui.bookorbit
+    local bo_version = bo and bo.PLUGIN_VERSION
+    local lines = Compat.check(rev, bo_version)
+    local health = require("enhancer_health")
+    if #lines == 0 then
+        health.set("version check", true)
+        return
+    end
+    logger.warn("[enhancer] versions differ from the ones built for:", table.concat(lines, " "))
+    health.set("version check", false, table.concat(lines, " "))
+    local store = require("enhancer_config").store(G_reader_settings)
+    local key = Compat.key(rev, bo_version)
+    if store.compat_seen == key then return end
+    store.compat_seen = key
+    local InfoMessage = require("ui/widget/infomessage")
+    UIManager:show(InfoMessage:new{ text = Compat.notice(rev, bo_version), timeout = 15 })
 end
 
 -- Auto sync, Skip sync when offline and Wi-Fi "Turn on": applied once, then left to you.

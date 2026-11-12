@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build the plugin zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip the plugin
+        run: |
+          zip -r "bookorbit_enhancer.koplugin-${GITHUB_REF_NAME}.zip" plugins/bookorbit_enhancer.koplugin -x '*.deployed'
+          # The zip unpacks to plugins/bookorbit_enhancer.koplugin: drop its contents into <KOReader folder>/.
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "bookorbit_enhancer.koplugin-${GITHUB_REF_NAME}.zip" \
+            --title "$GITHUB_REF_NAME" --generate-notes

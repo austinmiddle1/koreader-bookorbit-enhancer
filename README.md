@@ -67,13 +67,15 @@ bounced straight back to BookOrbit, and how a wrong Wi-Fi password is recognised
 Needs a Kobo running [KOReader](https://github.com/koreader/koreader) **v2026.03** with the
 [BookOrbit](https://github.com/bookorbit/bookorbit) KOReader plugin installed and signed in (**BookOrbit v3.6.0**).
 
-1. Copy `plugins/bookorbit_enhancer.koplugin/` to `<KOReader folder>/plugins/` on the Kobo, or use the script below.
+1. Download `bookorbit_enhancer.koplugin-<version>.zip` from the [latest release](../../releases/latest) and unzip it
+   into the KOReader folder on the Kobo (it unpacks to `plugins/bookorbit_enhancer.koplugin/`), or copy that folder
+   from this repo, or use the script below.
 2. Restart KOReader. BookOrbit becomes the home screen; the first sync copies the library and covers.
 3. Everything is switchable under BookOrbit's **Settings > Enhancer**.
 
 `scripts/deploy.sh --usb /path/to/KOBOeReader` lints, runs the tests and copies the plugin to a USB-mounted Kobo
 (`--backup` saves the Kobo's KOReader settings first); without `--usb` it uses SSH (`KOBO_HOST` in a git-ignored
-`local.env`). There are no packaged releases yet.
+`local.env`).
 
 ## Development
 
