@@ -106,7 +106,7 @@ scripts/                               emulator, screenshots, deploy, log pull, 
 - Book requests use the web sign-in because BookOrbit's request routes aren't reachable with the plugin's own credentials.
   A request endpoint on the server's KOReader API would be the cleaner way, and needs a server change.
 - Not done yet: choosing a file when queueing a book with several, a "similar books" strip on offline pages, requests typed
-  offline and sent on the next sync, queueing a fulfilled request's download automatically.
+  offline and sent on the next sync.
 
 ## How it was built
 

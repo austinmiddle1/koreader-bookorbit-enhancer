@@ -27,7 +27,12 @@ retried automatically. Neither password nor tokens are logged. Needs Wi-Fi: noth
    ebook providers, a few results each), results annotated by `POST /book-requests/availability`: "In your
    library" (opens its page), "Requested - <status>", or tap to request (a confirmation first). Ebooks only for
    now.
-4. Later: queue a fulfilled request's download automatically; requests typed offline and sent on the next sync.
+4. **Fulfilled requests download themselves.** Each background sync looks at your requests; one that became
+   available and matched a library book (`matchedBookId`) is put on the download queue, which the same sync then runs.
+   Each request is handled once (a book you take off the queue is not queued again), the first look on a device only
+   notes what is already available, and only ebook requests count. Switch: Settings > Enhancer > Book requests >
+   Download fulfilled requests. Code: `enhancer_requests_queue.lua`, rules in `Plan.fulfilled`.
+5. Later: requests typed offline and sent on the next sync.
 
 **Home widget.** Customize > Add widget > Library > Book requests (sizes S, M, L; `enhancer_requests_widget.lua`).
 It says how many requests are ready (available, and not yet seen on My requests), else how many are open, and the

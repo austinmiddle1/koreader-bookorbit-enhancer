@@ -21,6 +21,7 @@ Config.DEFAULTS = {
     feat_wifi = true,            -- faster Wi-Fi connect (remembered channels, quicker address lookup)
     feat_menubar = true,         -- BookOrbit first in the menu bar
     feat_requests = true,        -- book requests (Settings > Enhancer > Book requests)
+    requests_auto_queue = true,  -- a fulfilled book request is queued for download by the next sync
     details_fill = true,         -- store each book's page during sync
     -- Queued downloads (enhancer_queue_run.lua)
     queue_books = 3,             -- books per sync (0 = no limit)

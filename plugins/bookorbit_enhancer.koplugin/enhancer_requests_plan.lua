@@ -176,4 +176,27 @@ function Plan.candidateLine(candidate)
     return table.concat(parts, " · ")
 end
 
+-- ---------------------------------------------------------------- fulfilled requests
+--- The requests whose book has just arrived and should be queued for download. items: the server's request list;
+--- handled: { [request id (string)] = true } for requests already dealt with; first_run: nothing was handled before
+--- (this device has never looked), so the requests already available are only noted, not downloaded: a request
+--- fulfilled long ago is not a reason to fill the Kobo. Only ebook requests that name the library book they matched
+--- count (an audiobook half of a pair has nothing to read). Returns the books to queue { request =, book =, title =,
+--- authors = } and the request ids to mark handled.
+function Plan.fulfilled(items, handled, first_run, username)
+    local queue, mark = {}, {}
+    for _i, item in ipairs(items or {}) do
+        local mine = not username or not item.requesterUsername or item.requesterUsername == username
+        if mine and item.status == "available" and item.mediaKind == "ebook" and type(item.matchedBookId) == "number"
+                and not (handled and handled[tostring(item.id)]) then
+            mark[#mark + 1] = tostring(item.id)
+            if not first_run then
+                queue[#queue + 1] = { request = item.id, book = item.matchedBookId, title = item.title,
+                    authors = type(item.authors) == "table" and item.authors or nil }
+            end
+        end
+    end
+    return queue, mark
+end
+
 return Plan

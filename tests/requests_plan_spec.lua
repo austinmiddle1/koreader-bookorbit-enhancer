@@ -114,3 +114,40 @@ describe("requests plan", function()
         assert.are.equal("Frank Herbert · 1965 · Dune", Plan.candidateLine({ authors = { "Frank Herbert" }, publishedYear = 1965, seriesName = "Dune" }))
     end)
 end)
+
+describe("requests plan: fulfilled requests", function()
+    local function item(id, status, book, kind, user)
+        return { id = id, status = status, mediaKind = kind or "ebook", matchedBookId = book, title = "T" .. id,
+            authors = { "A" }, requesterUsername = user }
+    end
+
+    it("queues an available ebook request that matched a library book", function()
+        local queue, mark = Plan.fulfilled({ item(1, "available", 40) }, {}, false)
+        assert.are.equal(1, #queue)
+        assert.are.equal(40, queue[1].book)
+        assert.are.same({ "1" }, mark)
+    end)
+
+    it("ignores open, audiobook and unmatched requests", function()
+        local queue = Plan.fulfilled({ item(1, "downloading", 40), item(2, "available", 41, "audiobook"), item(3, "available", nil) }, {}, false)
+        assert.are.same({}, queue)
+    end)
+
+    it("deals with a request only once", function()
+        local queue, mark = Plan.fulfilled({ item(1, "available", 40) }, { ["1"] = true }, false)
+        assert.are.same({}, queue)
+        assert.are.same({}, mark)
+    end)
+
+    it("on the first look only notes what is already available", function()
+        local queue, mark = Plan.fulfilled({ item(1, "available", 40), item(2, "available", 41) }, {}, true)
+        assert.are.same({}, queue)
+        assert.are.same({ "1", "2" }, mark)
+    end)
+
+    it("skips other people's requests when the user is known", function()
+        local queue = Plan.fulfilled({ item(1, "available", 40, "ebook", "someone"), item(2, "available", 41, "ebook", "me") }, {}, false, "me")
+        assert.are.equal(1, #queue)
+        assert.are.equal(41, queue[1].book)
+    end)
+end)

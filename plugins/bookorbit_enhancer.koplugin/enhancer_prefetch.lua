@@ -86,6 +86,11 @@ local function run(bo, opts)
 
     -- Books queued from their pages while offline (only when the server answered just now).
     local Features = require("enhancer_features")
+    -- A book request that has just been fulfilled joins the queue the run below downloads.
+    if ok_catalog and not (type(copied) == "table" and copied.error) and alive() and Features.on("feat_book_pages") and Features.on("feat_requests") then
+        local ok_req, n = pcall(function() return require("enhancer_requests_queue").run(client, bo) end)
+        if not ok_req then logger.err("[enhancer] prefetch: fulfilled requests failed:", n) end
+    end
     if ok_catalog and not (type(copied) == "table" and copied.error) and alive() and Features.on("feat_book_pages") then
         local ok_queue, ran = pcall(function() return require("enhancer_queue_run").run(bo, client, { alive = alive, progress = opts.progress }) end)
         if ok_queue then result.queue = ran else logger.err("[enhancer] prefetch: queue failed:", ran) end
