@@ -110,8 +110,9 @@ function Light.rows(iw)
 end
 
 -- ------------------------------------------------------------ actions
-local function stepOf(level)
-    return math.max(1, math.floor((level.max - level.min) / CELLS + 0.5))
+-- One step on the + and - buttons: the smallest the light has (1%, on a 0 to 100 scale).
+local function stepOf(_level)
+    return 1
 end
 
 --- Handles the sheet's actions. Returns true if `action` was one of ours (the caller then redraws).
@@ -126,7 +127,10 @@ function Light.handle(action)
     if kind == "light_min" or kind == "light_max" then
         local level = action.which == "fl" and brightness() or warmth()
         if not level then return true end
-        local value = kind == "light_min" and level.min or level.max
+        -- Min on brightness is the dimmest the light goes while on (1%), not off: Off is the sun button, or the left end
+        -- of the bar. Warmth has no off, so its Min is its lowest level.
+        local lowest = action.which == "fl" and math.min(level.max, level.min + 1) or level.min
+        local value = kind == "light_min" and lowest or level.max
         if action.which == "fl" then setBrightness(value) else setWarmth(value) end
         return true
     end
