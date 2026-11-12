@@ -59,6 +59,12 @@ function Diag.snapshot(why)
 
         local configured = sh("wpa_cli -i " .. iface .. " list_networks", 20)
         logger.info("[enhancer] wifi-diag: supplicant has", math.max(0, #configured - 2), "configured network(s)")
+        -- A network the supplicant keeps failing to join is marked [TEMP-DISABLED]: that, with the network in range, is
+        -- what a wrong password looks like (the 4-way handshake fails, it scans again, and again).
+        for i = 2, #configured do
+            local id, ssid, _bssid, flags = configured[i]:match("^(%d+)\t([^\t]*)\t([^\t]*)\t?(.*)$")
+            if id then logger.info("[enhancer] wifi-diag: configured", id, ssid, flags ~= "" and flags or "(enabled)") end
+        end
 
         local kernel = sh("dmesg | grep -i -E 'wlan|wmt|wifi|assoc|auth|deauth|sae|cfg80211' | tail -12", 12)
         for _i, line in ipairs(kernel) do logger.info("[enhancer] wifi-diag: kernel:", line:sub(1, 200)) end
