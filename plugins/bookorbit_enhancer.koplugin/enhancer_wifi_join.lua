@@ -201,6 +201,7 @@ function Join.install()
             return stock_toggle(self, complete_callback, long_press, interactive)
         end
     end
+    pcall(function() require("enhancer_wifi_diag").install() end)
     Join.installed = true
     logger.info("[enhancer] wifi join: connect without scanning installed")
     return true
