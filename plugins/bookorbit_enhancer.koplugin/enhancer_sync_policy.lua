@@ -22,7 +22,7 @@ end
 ---        charging, last_attempt (nil = never), failures, interval, quiet_radio (can turn
 ---        Wi-Fi on silently), radio_on (Wi-Fi is on or being turned on), last_network_event
 ---        (when anything last turned Wi-Fi on or off, or it connected), manual (a person
----        asked for this sync).
+---        asked for this sync), saved_networks (how many Wi-Fi networks KOReader has saved; nil = unknown).
 --- Returns { action = "wait" | "sync" | "connect_and_sync", delay = seconds until worth
 --- asking again (nil = only on a state change), reason = string }.
 function Policy.decide(s)
@@ -48,6 +48,11 @@ function Policy.decide(s)
         return { action = "wait", delay = Policy.QUIET - (s.now - s.last_network_event) + 1, reason = "recent_wifi_activity" }
     end
 
+    -- A Kobo that has never been given a Wi-Fi network (a new one): there is nothing to connect to until a person
+    -- picks one (KOReader's Network menu), so don't try, and don't turn the radio on for nothing.
+    if s.saved_networks == 0 then
+        return { action = "wait", delay = interval, reason = "no_saved_network" }
+    end
     if not s.quiet_radio then
         return { action = "wait", delay = interval, reason = "no_quiet_radio" }
     end

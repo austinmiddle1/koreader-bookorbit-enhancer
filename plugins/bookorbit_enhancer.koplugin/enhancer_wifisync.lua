@@ -347,6 +347,10 @@ function WifiSync.tick(force, everything, queue_only)
         failures = s.bg_sync_failures,
         interval = s.bg_sync_interval,
         quiet_radio = quietRadio() ~= nil,
+        saved_networks = (function()
+            local ok, n = pcall(function() return require("enhancer_wifi_join").savedCount() end)
+            return ok and n or nil
+        end)(),
         -- A connection attempt in progress counts as the radio being on.
         radio_on = NetworkMgr:isWifiOn() or NetworkMgr.pending_connection == true
             or NetworkMgr.pending_connectivity_check == true,

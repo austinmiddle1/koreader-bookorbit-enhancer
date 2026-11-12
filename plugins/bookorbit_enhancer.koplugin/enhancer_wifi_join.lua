@@ -145,6 +145,18 @@ function Join.quick(seconds)
     return nil
 end
 
+--- How many Wi-Fi networks KOReader has saved (nil if it can't tell). 0 on a Kobo nobody has connected yet.
+function Join.savedCount()
+    local ok, NetworkMgr = pcall(require, "ui/network/manager")
+    if not ok or type(NetworkMgr.getAllSavedNetworks) ~= "function" then return nil end
+    local saved = NetworkMgr:getAllSavedNetworks()
+    local data = saved and saved.data
+    if type(data) ~= "table" then return nil end
+    local n = 0
+    for _ssid in pairs(data) do n = n + 1 end
+    return n
+end
+
 --- KOReader's connect (the Wi-Fi tile, a sync that needs the network) tries this first. It stays as it was
 --- if this can't connect: the stock scan, preferred-network and network-list code then runs.
 function Join.install()
@@ -175,6 +187,19 @@ function Join.install()
         end
         if not ok then logger.warn("[enhancer] wifi join: failed, using KOReader's own scan:", ssid) end
         return stock(self, complete_callback, interactive)
+    end
+    -- The Home Wi-Fi tile turns Wi-Fi on without asking, which can only reconnect to a saved network. With none saved
+    -- (a new Kobo) it would time out and say nothing: ask the way the Network menu does, which lists the networks
+    -- in range to pick from.
+    local stock_toggle = NetworkMgr.toggleWifiOn
+    if type(stock_toggle) == "function" then
+        NetworkMgr.toggleWifiOn = function(self, complete_callback, long_press, interactive)
+            if not interactive and Join.savedCount() == 0 then
+                logger.info("[enhancer] wifi join: no saved network, showing the network list")
+                interactive = true
+            end
+            return stock_toggle(self, complete_callback, long_press, interactive)
+        end
     end
     Join.installed = true
     logger.info("[enhancer] wifi join: connect without scanning installed")

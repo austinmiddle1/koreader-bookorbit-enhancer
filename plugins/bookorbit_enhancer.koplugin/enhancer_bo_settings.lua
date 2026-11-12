@@ -384,6 +384,7 @@ local function startEverything(page)
             text = why == "wifi_busy" and _("Wi-Fi is being used right now. Try again in a minute.")
                 or why == "low_battery" and _("Battery is too low to start.")
                 or why == "logged_out" and _("Sign in to BookOrbit first.")
+                or why == "no_saved_network" and _("Connect to a Wi-Fi network first: Network > Wi-Fi connection in the top menu.")
                 or T(_("Can't start now (%1)."), why),
             timeout = 5,
         })
@@ -420,6 +421,7 @@ local function handle(page, action)
                 text = why == "wifi_busy" and _("Wi-Fi is being used right now. Try again in a minute.")
                     or why == "low_battery" and _("Battery is too low to start.")
                     or why == "logged_out" and _("Sign in to BookOrbit first.")
+                    or why == "no_saved_network" and _("Connect to a Wi-Fi network first: Network > Wi-Fi connection in the top menu.")
                     or T(_("Can't start now (%1)."), why),
                 timeout = 5 })
         end
