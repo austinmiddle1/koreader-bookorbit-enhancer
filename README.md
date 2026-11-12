@@ -88,7 +88,9 @@ scripts/lint.sh              # luacheck
 busted tests/                # unit tests (131 specs, pure Lua)
 ```
 
-CI runs luacheck and the unit tests on every push. `EMU_SIZE=clara3q` runs the emulator at the Kobo Clara Colour's screen
+CI runs luacheck and the unit tests on every push, and checks that every KOReader and BookOrbit function the plugin wraps or
+calls (`scripts/wrap_targets.txt`) still exists in the pinned versions and, as an informational job, in KOReader master and
+BookOrbit main. `EMU_SIZE=clara3q` runs the emulator at the Kobo Clara Colour's screen
 size. `CLAUDE.md` holds the working notes (commands, rules for wrapping, dev verbs).
 
 ```

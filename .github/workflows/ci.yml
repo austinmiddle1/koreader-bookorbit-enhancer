@@ -26,3 +26,33 @@ jobs:
 
       - name: Unit tests
         run: busted tests/
+
+  upstream:
+    name: Wrap targets vs ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    # Newer upstream versions are informational: a red job here means "look at this before updating", not a broken build.
+    continue-on-error: ${{ matrix.informational }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: "KOReader v2026.03 + BookOrbit v3.6.0 (pinned)", koreader: "v2026.03", bookorbit: "v3.6.0", informational: false }
+          - { label: "KOReader master + BookOrbit main (newer)", koreader: "master", bookorbit: "main", informational: true }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: koreader/koreader
+          ref: ${{ matrix.koreader }}
+          path: upstream/koreader
+
+      - uses: actions/checkout@v4
+        with:
+          repository: bookorbit/bookorbit
+          ref: ${{ matrix.bookorbit }}
+          path: upstream/bookorbit
+
+      - name: Every function the plugin wraps or calls still exists
+        run: scripts/check-wrap-targets.sh upstream/koreader upstream/bookorbit/koreader-plugin/bookorbit.koplugin
+

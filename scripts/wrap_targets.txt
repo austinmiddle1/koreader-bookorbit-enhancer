@@ -1,0 +1,101 @@
+# What the Enhancer wraps or calls in KOReader and in the BookOrbit plugin, one per line: <where> <name>.
+# scripts/check-wrap-targets.sh looks for each name defined (as a function or table field) under the named checkout,
+# and tests/wrap_targets_spec.lua checks every name is still used by the plugin, so this list can't drift from the code.
+# where: koreader (frontend/ and plugins/) or bookorbit (the BookOrbit plugin's folder).
+# A name can also be a string the plugin reads out of the target's code (marked "text").
+
+# ---- KOReader: reader and menus
+koreader onShowMenu
+koreader setUpdateItemTable
+koreader onTapShowMenu
+koreader onSwipeShowMenu
+koreader onPressMenu
+koreader onShowConfigMenu
+koreader onShowToc
+koreader _getTabIndexFromLocation
+# ---- KOReader: network (WpaClient:readEvent is in a submodule a plain checkout lacks; the plugin reports it on the Health page)
+koreader obtainIP
+koreader getAllSavedNetworks
+koreader getNetworkList
+koreader authenticateNetwork
+koreader _abortWifiConnection
+koreader toggleWifiOn
+koreader restoreWifiAsync
+koreader reconnectOrShowNetworkMenu
+koreader scheduleConnectivityCheck
+koreader getCurrentRevision
+# ---- KOReader: device
+koreader showLightDialog
+
+# ---- BookOrbit: catalog (the screens)
+bookorbit loadBooks
+bookorbit loadSection
+bookorbit loadShelves
+bookorbit loadDashboardRoot
+bookorbit refreshCurrent
+bookorbit loadAdjacentPageBook
+bookorbit listSearch
+bookorbit runConnected
+bookorbit fetch
+bookorbit listSavedPage
+bookorbit isOnDevice
+bookorbit errorText
+bookorbit showRetry
+bookorbit listEnsureCapabilities
+bookorbit fetchBookPage
+bookorbit loadBookDetail
+bookorbit showBookActionSheetForEntry
+bookorbit pruneThumbnailCache
+bookorbit maybePruneThumbnailCache
+bookorbit THUMBNAIL_CACHE_MAX_FILES text
+bookorbit THUMBNAIL_CACHE_HARD_FILES text
+bookorbit remember
+# ---- BookOrbit: book page
+bookorbit build
+bookorbit detailPrimary
+bookorbit applyReadStatus
+bookorbit applyRating
+bookorbit confirmBulkSource
+bookorbit cacheBookDetail
+bookorbit detailMenuItems
+bookorbit listRun
+bookorbit listEnv
+bookorbit listOfflineBand
+bookorbit showBookDetail
+bookorbit showBookActionSheet
+bookorbit fetchDeliveryBook
+# ---- BookOrbit: Home board
+bookorbit boardPage
+bookorbit boardPages
+bookorbit boardPageNames
+bookorbit boardFooter
+bookorbit boardFlip
+bookorbit boardEditRun
+bookorbit boardEnterEdit
+bookorbit boardEditablePages
+bookorbit boardExitEdit
+bookorbit boardBuildStarter
+bookorbit boardShowPagesMenu
+bookorbit boardResetPage
+bookorbit boardSavePages
+bookorbit boardMigrateLegacyShelves
+bookorbit boardRun
+bookorbit tile
+bookorbit LIBRARY
+# ---- BookOrbit: menu and settings
+bookorbit ensure
+bookorbit refresh
+bookorbit open
+bookorbit requestAnnotationExchange
+# ---- BookOrbit: called by the sync and the queue
+bookorbit catalogBooks
+bookorbit catalogSection
+bookorbit catalogBook
+bookorbit getPluginVersion
+bookorbit runInSubprocess
+bookorbit supportedFiles
+bookorbit nextDownloadFile
+bookorbit getLocalDownloadPath
+bookorbit downloadFile
+bookorbit linkDownloadedFile
+bookorbit onDeviceBookPath

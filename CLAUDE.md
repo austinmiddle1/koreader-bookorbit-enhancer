@@ -67,6 +67,7 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 - `scripts/kobo-progress-to-koreader.py --db <copy of .kobo/KoboReader.sqlite> --root <Kobo mount> [--dry-run]` — carries the
   stock reader's progress (percent, status) into KOReader's per-book files; never overwrites existing ones. KOReader ignores percent-only files:
   a working position needs `last_xpointer` (emulator verb `setpos <epub> <percent>` computes it; see the script's header).
+- `scripts/check-wrap-targets.sh <koreader dir> <bookorbit.koplugin dir>` — checks everything in `scripts/wrap_targets.txt` (what we wrap or call) still exists upstream; CI runs it. Add a line there when you wrap something new.
 - `scripts/pull-log.sh [-n N | --all]` — copy the Kobo's `crash.log` to `logs/kobo-crash.log` and show our lines.
 
 shot/tap go through `enhancer_devinput.lua` (enabled only by `BOE_DEV_INPUT`, set in emu.sh):
