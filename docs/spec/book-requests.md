@@ -29,6 +29,15 @@ retried automatically. Neither password nor tokens are logged. Needs Wi-Fi: noth
    now.
 4. Later: queue a fulfilled request's download automatically; requests typed offline and sent on the next sync.
 
+**Home widget.** Customize > Add widget > Library > Book requests (sizes S, M, L; `enhancer_requests_widget.lua`).
+It says how many requests are ready (available, and not yet seen on My requests), else how many are open, and the
+latest request's status; a tap opens the requests pages. Drawing reads a small cache only (never the network); the
+background sync refreshes it (`GET /book-requests` and `/summary`), My requests marks what it showed as seen, and
+sending a request refreshes it. Signed out it reads "Ask for a book". It is added to BookOrbit's tile list
+(`BoardEdit.LIBRARY`) and builder table (`BoardWidgets.W`) and its tap kind is handled by wrapping
+`Catalog:boardRun`; it is not part of the default Home layout. Health part "requests widget"; off with the
+Book requests switch.
+
 **Covers.** Search results and your requests carry a cover address on a provider's site. The lists draw a cover
 on the left of each row (a blank frame until it arrives): the first page is fetched with the results and the
 next pages as you page to them, in a subprocess, saved in `cache/enhancer/request-covers` (the newest 120 are

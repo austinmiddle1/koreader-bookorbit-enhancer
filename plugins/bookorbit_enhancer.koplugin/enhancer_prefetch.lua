@@ -90,6 +90,16 @@ local function run(bo, opts)
         local ok_queue, ran = pcall(function() return require("enhancer_queue_run").run(bo, client, { alive = alive, progress = opts.progress }) end)
         if ok_queue then result.queue = ran else logger.err("[enhancer] prefetch: queue failed:", ran) end
     end
+    -- The Home widget's counts for book requests (silent; only when signed in to them).
+    if ok_catalog and alive() and Features.on("feat_requests") then
+        pcall(function()
+            local RequestsWidget = require("enhancer_requests_widget")
+            if RequestsWidget.refresh(client) then
+                local bo_catalog = bo.catalog_browser
+                if bo_catalog then RequestsWidget.redraw(bo_catalog) end
+            end
+        end)
+    end
     -- Each book's page (description, formats...) for the offline book page; only new or changed books.
     if ok_catalog and not (type(copied) == "table" and copied.error) and alive() and Features.on("feat_book_pages")
             and Config.get(settings, "details_fill") then

@@ -5,6 +5,7 @@ pages (MenuPage, MenuUI); the pure parts are in enhancer_requests_plan.lua, the 
 --]]
 local Api = require("enhancer_requests_api")
 local Config = require("enhancer_config")
+local Widget = require("enhancer_requests_widget")
 local NetworkMgr = require("ui/network/manager")
 local Plan = require("enhancer_requests_plan")
 local UIManager = require("ui/uimanager")
@@ -201,6 +202,7 @@ function Pages.openMine(plugin, catalog, parent)
             end
             items, loaded = {}, true
             for _i, item in ipairs(type(body.items) == "table" and body.items or {}) do items[#items + 1] = item end
+            pcall(function() Widget.markSeen(client, items); Widget.redraw(catalog) end)  -- what's ready has now been seen: the Home widget updates
             if page then page:refresh() end
             -- Covers for the first page, then draw again.
             local urls = {}
@@ -224,7 +226,7 @@ function Pages.openMine(plugin, catalog, parent)
     page = listPage(plugin, catalog, {
         name = "enhancer_requests_mine",
         title = _("My requests"),
-        sub = function(n) return loaded and (n == 0 and _("Nothing requested yet") or T(_("%1 requests · tap an open one to cancel it"), n)) or _("Loading…") end,
+        sub = function(n) return loaded and (n == 0 and _("Nothing requested yet") or (n == 1 and _("1 request · tap an open one to cancel it") or T(_("%1 requests · tap an open one to cancel it"), n))) or _("Loading…") end,
         entries = function() return items end,
         head = function(iw) return { MenuUI.row(iw, { icon = "refresh-cw", label = _("Refresh"), action = { kind = "enh_reload" } }) } end,
         row = function(item, iw)
@@ -307,12 +309,14 @@ end
 
 -- ---------------------------------------------------------------- search and request
 -- The POST, inside a Trapper context. library: where to put it, or nil to leave it to the server's default.
-local function post(client, candidate, library, on_done)
+local function post(catalog, candidate, library, on_done)
+    local client = clientOf(catalog)
     local payload = Plan.payload(candidate, "ebook")
     if library then payload.targetLibraryId = library.id end
     local body, err, errbody = Api.call(client, "POST", "/book-requests", payload)
     if not body then toast().error(Api.errorText(err, errbody)); return end
     toast().show(body.subscribed and _("Already requested. You'll get it too.") or _("Requested. BookOrbit is looking for it."), { icon = "check" })
+    pcall(function() Widget.refresh(client); Widget.redraw(catalog) end)
     if on_done then on_done() end
 end
 
@@ -332,7 +336,7 @@ local function submit(plugin, catalog, candidate, on_done)
                     pickLibrary(plugin, catalog, list, false, function(picked)
                         if not picked then return end
                         saveLibrary(client, picked)
-                        online(_("Requesting…"), function() post(client, candidate, picked, on_done) end)
+                        online(_("Requesting…"), function() post(catalog, candidate, picked, on_done) end)
                     end)
                     return
                 end
@@ -340,7 +344,7 @@ local function submit(plugin, catalog, candidate, on_done)
                 saveLibrary(client, library)
             end
         end
-        post(client, candidate, library, on_done)
+        post(catalog, candidate, library, on_done)
     end)
 end
 

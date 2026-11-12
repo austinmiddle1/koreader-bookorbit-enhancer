@@ -20,7 +20,7 @@ local Enhancer = WidgetContainer:extend{
 local PARTS = {
     ["faster DHCP"] = true, ["menu bar order"] = true, ["wifi join"] = true, ["light sheet"] = true,
     ["reader panel"] = true, ["offline hooks"] = true, ["book page"] = true, ["plugin hooks"] = true, ["board tiles"] = true,
-    ["settings page group"] = true,
+    ["settings page group"] = true, ["requests widget"] = true,
 }
 
 local function try(what, fn, ...)
@@ -89,6 +89,7 @@ function Enhancer:init()
     UIManager:nextTick(function()
         try("plugin hooks", function() return require("enhancer_bookorbit_hooks").installPlugin(self.ui.bookorbit) end)
         try("defaults", function() self:applyDefaults(false) end)
+        tryFeature("requests widget", "feat_requests", function() return require("enhancer_requests_widget").install() end)
         try("board tiles", function() return require("enhancer_board_tiles").install() end)
         try("settings page group", function() return require("enhancer_bo_settings").install() end)
     end)

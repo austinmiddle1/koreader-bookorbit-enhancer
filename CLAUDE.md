@@ -18,7 +18,7 @@ plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
 - Reading panel and light sheet (`reader-panel.md`): `enhancer_reader_panel.lua`, `enhancer_reader_hooks.lua`, `enhancer_light.lua`.
 - Book requests from the Kobo: sign in to BookOrbit's web API (tokens, no stored password), search, request, my
   requests (`book-requests.md`): `enhancer_requests_plan.lua` (pure), `enhancer_requests_api.lua`,
-  `enhancer_requests_page.lua`. Settings > Enhancer > Book requests.
+  `enhancer_requests_page.lua`, `enhancer_requests_widget.lua` (Home widget). Settings > Enhancer > Book requests.
 - Emulator dev commands via the devinput file: `catalog sync|syncquick|compare`, `net off|force|on`,
   `cycle` / `cycle all` (background sync / Download everything), `server dead|live`.
 
