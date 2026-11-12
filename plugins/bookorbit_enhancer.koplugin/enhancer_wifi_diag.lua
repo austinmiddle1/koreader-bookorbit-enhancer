@@ -62,7 +62,7 @@ function Diag.snapshot(why)
         -- A network the supplicant keeps failing to join is marked [TEMP-DISABLED]: that, with the network in range, is
         -- what a wrong password looks like (the 4-way handshake fails, it scans again, and again).
         for i = 2, #configured do
-            local id, ssid, _bssid, flags = configured[i]:match("^(%d+)\t([^\t]*)\t([^\t]*)\t?(.*)$")
+            local id, ssid, _, flags = configured[i]:match("^(%d+)\t([^\t]*)\t([^\t]*)\t?(.*)$")
             if id then logger.info("[enhancer] wifi-diag: configured", id, ssid, flags ~= "" and flags or "(enabled)") end
         end
 
