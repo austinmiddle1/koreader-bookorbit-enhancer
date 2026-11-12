@@ -4,6 +4,7 @@ sign out), the list of your requests, and search results to request from. Built 
 pages (MenuPage, MenuUI); the pure parts are in enhancer_requests_plan.lua, the network in enhancer_requests_api.lua.
 --]]
 local Api = require("enhancer_requests_api")
+local Config = require("enhancer_config")
 local NetworkMgr = require("ui/network/manager")
 local Plan = require("enhancer_requests_plan")
 local UIManager = require("ui/uimanager")
@@ -237,14 +238,94 @@ function Pages.openMine(plugin, catalog, parent)
     return page
 end
 
+-- ---------------------------------------------------------------- destination library
+-- A request needs somewhere to land. The server's own default for ebooks is used when it has one; otherwise a
+-- library you can reach: your only one, or the one you picked (remembered per server, changed from the home page).
+local function savedLibrary(client)
+    local saved = Config.store(G_reader_settings).request_library
+    local rec = type(saved) == "table" and saved[tostring(client.server_url)]
+    return type(rec) == "table" and type(rec.id) == "number" and rec or nil
+end
+
+local function saveLibrary(client, library)
+    local s = Config.store(G_reader_settings)
+    s.request_library = type(s.request_library) == "table" and s.request_library or {}
+    s.request_library[tostring(client.server_url)] = library and { id = library.id, name = library.name } or nil
+    pcall(function() G_reader_settings:flush() end)
+end
+
+-- The libraries a book could be requested into: { { id =, name = }, ... }, or nil, err, errbody. Must run in a Trapper context.
+local function libraries(client)
+    local body, err, errbody = Api.get(client, "/libraries")
+    if type(body) ~= "table" then return nil, err, errbody end
+    local out = {}
+    for _i, library in ipairs(body) do
+        if type(library) == "table" and type(library.id) == "number" and library.type ~= "podcasts" then
+            out[#out + 1] = { id = library.id, name = tostring(library.name or library.id) }
+        end
+    end
+    return out
+end
+
+-- A page to pick a library from; on_pick(library or nil). With `server_default`, a first row clears the choice.
+local function pickLibrary(plugin, catalog, list, server_default, on_pick)
+    local MenuUI = require("bookorbit_menu_ui")
+    listPage(plugin, catalog, {
+        name = "enhancer_requests_library",
+        title = _("Destination library"),
+        sub = _("Where requested books are added"),
+        entries = function() return list end,
+        head = function(iw)
+            if not server_default then return {} end
+            return { MenuUI.row(iw, { icon = "sliders-horizontal", label = _("Use the server's default"), sub = _("If it has none, you're asked"),
+                sublines = 2, action = { kind = "enh_pick_default" } }) }
+        end,
+        row = function(library, iw, index)
+            return MenuUI.row(iw, { icon = "library", label = library.name, action = { kind = "enh_pick", index = index } })
+        end,
+        on_action = function(pg, action)
+            if action.kind == "enh_pick_default" then pg:close(); return on_pick(nil) end
+            if action.kind == "enh_pick" then pg:close(); return on_pick(list[action.index]) end
+        end,
+    })
+end
+
 -- ---------------------------------------------------------------- search and request
-local function submit(catalog, candidate, on_done)
+-- The POST, inside a Trapper context. library: where to put it, or nil to leave it to the server's default.
+local function post(client, candidate, library, on_done)
+    local payload = Plan.payload(candidate, "ebook")
+    if library then payload.targetLibraryId = library.id end
+    local body, err, errbody = Api.call(client, "POST", "/book-requests", payload)
+    if not body then toast().error(Api.errorText(err, errbody)); return end
+    toast().show(body.subscribed and _("Already requested. You'll get it too.") or _("Requested. BookOrbit is looking for it."), { icon = "check" })
+    if on_done then on_done() end
+end
+
+local function submit(plugin, catalog, candidate, on_done)
     local client = clientOf(catalog)
     online(_("Requesting…"), function()
-        local body, err, errbody = Api.call(client, "POST", "/book-requests", Plan.payload(candidate, "ebook"))
-        if not body then toast().error(Api.errorText(err, errbody)); return end
-        toast().show(body.subscribed and _("Already requested. You'll get it too.") or _("Requested. BookOrbit is looking for it."), { icon = "check" })
-        if on_done then on_done() end
+        local library = savedLibrary(client)
+        if not library then
+            local defaults = Api.get(client, "/book-requests/default-destinations")
+            local has_default = type(defaults) == "table" and type(defaults.ebook) == "table" and type(defaults.ebook.libraryId) == "number"
+            if not has_default then
+                local list, err, errbody = libraries(client)
+                if not list then toast().error(Api.errorText(err, errbody)); return end
+                if #list == 0 then toast().error(_("No library you can add books to.")); return end
+                if #list > 1 then
+                    -- A choice to make: ask, remember it, then send.
+                    pickLibrary(plugin, catalog, list, false, function(picked)
+                        if not picked then return end
+                        saveLibrary(client, picked)
+                        online(_("Requesting…"), function() post(client, candidate, picked, on_done) end)
+                    end)
+                    return
+                end
+                library = list[1]
+                saveLibrary(client, library)
+            end
+        end
+        post(client, candidate, library, on_done)
     end)
 end
 
@@ -292,7 +373,7 @@ local function openResults(plugin, catalog, query, candidates, availability)
             require("bookorbit_dialog_ui").confirm{ title = _("Request this book?"),
                 text = (candidate.title or "?") .. (authors and ("\n" .. authors) or "") .. "\n\n" .. _("BookOrbit looks for an ebook and adds it to your library."),
                 ok_label = _("Request"), on_ok = function()
-                    submit(catalog, candidate, function() availability[action.index] = { existingRequestId = -1, existingRequestStatus = "pending" }; pg:refresh() end)
+                    submit(plugin, catalog, candidate, function() availability[action.index] = { existingRequestId = -1, existingRequestStatus = "pending" }; pg:refresh() end)
                 end }
         end,
     })
@@ -364,6 +445,9 @@ function Pages.open(plugin, catalog)
             end
             return {
                 MenuUI.row(iw, { icon = "search", label = _("Request a book"), sub = _("Search, then ask BookOrbit to find it"), sublines = 2, chevron = true, action = { kind = "enh_search" } }),
+                MenuUI.row(iw, { icon = "library", label = _("Destination library"),
+                    sub = (savedLibrary(client) and savedLibrary(client).name) or _("The server's default, or you're asked"), sublines = 2,
+                    chevron = true, action = { kind = "enh_dest" } }),
                 MenuUI.row(iw, { icon = "list", label = _("My requests"), sub = _("Status, progress and cancelling"), sublines = 2, chevron = true, action = { kind = "enh_mine" } }),
                 MenuUI.row(iw, { icon = "log-out", label = _("Sign out"), action = { kind = "enh_signout" } }),
             }
@@ -372,6 +456,13 @@ function Pages.open(plugin, catalog)
         on_action = function(pg, action)
             if action.kind == "enh_signin" then return signIn(plugin, catalog, pg) end
             if action.kind == "enh_search" then return Pages.search(plugin, catalog) end
+            if action.kind == "enh_dest" then
+                return online(_("Loading libraries…"), function()
+                    local list, err, errbody = libraries(client)
+                    if not list then toast().error(Api.errorText(err, errbody)); return end
+                    pickLibrary(plugin, catalog, list, true, function(picked) saveLibrary(client, picked); pg:refresh() end)
+                end)
+            end
             if action.kind == "enh_mine" then return Pages.openMine(plugin, catalog, pg) end
             if action.kind == "enh_signout" then
                 require("bookorbit_dialog_ui").confirm{ title = _("Sign out?"), text = _("The Kobo forgets this sign-in. Your requests stay."),

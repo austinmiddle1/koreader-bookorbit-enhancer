@@ -37,6 +37,12 @@ kept). The fetch carries no sign-in header: a provider's site never sees the tok
 **Errors.** A failed call shows the server's own message after its status ("The server said 404. ..."), and logs the
 method, path and status (never a token, password or body).
 
+**Destination.** The server refuses a request that has nowhere to land (for an account whose requests are approved
+at once, `SUBMIT_DESTINATION_REQUIRED`). The request flow first uses a library you chose (Book requests >
+Destination library, remembered per server); otherwise the server's default for ebooks if it has one
+(`GET /book-requests/default-destinations`); otherwise your only library, or a picker when you can reach
+several (`GET /libraries`), remembered. Sent as `targetLibraryId`.
+
 **Payload.** The server refuses unknown fields, so a request is built field by field from the search result
 (`provider` becomes `providerKey`; an integer `seriesIndex`; an http(s) `coverUrl`; `publishedYear` at most 9999;
 no `metadataSources`; no empty arrays).
