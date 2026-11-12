@@ -16,6 +16,24 @@ local Pages = {}
 
 local PER_PAGE = 6
 
+-- The pages opened from the settings page (and the settings page itself), so opening a book can close them all and
+-- land on the book, not on the settings page it was reached from.
+local open_pages, opener = {}, nil
+
+local function closeAll()
+    for _i, page in ipairs(open_pages) do
+        if not page.closed then pcall(page.close, page) end
+    end
+    open_pages = {}
+    if opener and not opener.closed then pcall(opener.close, opener) end
+    opener = nil
+end
+
+local function openBook(catalog, book_id)
+    closeAll()
+    UIManager:nextTick(function() catalog:loadBookDetail(book_id) end)
+end
+
 -- Runs fn in a Trapper coroutine without a loading pill (the screen stays as it is); skipped without Wi-Fi.
 local function quiet(fn)
     if not NetworkMgr:isConnected() then return end
@@ -100,6 +118,7 @@ local function listPage(plugin, catalog, spec)
         catalog = catalog,
         gestures_data = plugin and plugin.gesturesData and plugin:gesturesData() or nil,
     }
+    open_pages[#open_pages + 1] = page
     UIManager:show(page, "ui")
     return page
 end
@@ -225,11 +244,7 @@ function Pages.openMine(plugin, catalog, parent)
             if action.kind ~= "enh_request_tap" then return end
             local item = action.item
             if Plan.isOpen(item.status) then return cancel(pg, item) end
-            if item.status == "available" and item.matchedBookId then
-                pg:close()
-                if parent then parent:close() end
-                return catalog:loadBookDetail(item.matchedBookId)
-            end
+            if item.status == "available" and item.matchedBookId then return openBook(catalog, item.matchedBookId) end
             local reason = item.statusReason
             toast().show(type(reason) == "string" and reason ~= "" and reason or Plan.statusLabel(item.status), { icon = Plan.statusIcon(item.status) })
         end,
@@ -361,10 +376,7 @@ local function openResults(plugin, catalog, query, candidates, availability)
             end
             if action.kind ~= "enh_result_tap" then return end
             local candidate, a = candidates[action.index], info(action.index)
-            if a.ownedBookId then
-                pg:close()
-                return catalog:loadBookDetail(a.ownedBookId)
-            end
+            if a.ownedBookId then return openBook(catalog, a.ownedBookId) end
             if a.existingRequestId then
                 toast().show(T(_("Already requested · %1"), Plan.statusLabel(a.existingRequestStatus)), { icon = Plan.statusIcon(a.existingRequestStatus) })
                 return
@@ -426,7 +438,8 @@ local function signIn(plugin, catalog, home)
 end
 
 -- ---------------------------------------------------------------- the home page
-function Pages.open(plugin, catalog)
+function Pages.open(plugin, catalog, from)
+    opener = from
     local MenuUI = require("bookorbit_menu_ui")
     local client = clientOf(catalog)
     return listPage(plugin, catalog, {

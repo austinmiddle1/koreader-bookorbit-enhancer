@@ -411,7 +411,7 @@ local function handle(page, action)
         local client = page.catalog and page.catalog.client or {}
         require("enhancer_queue_page").open(page.plugin, page.catalog, tostring(client.server_url) .. "|" .. tostring(client.username))
     elseif kind == "enh_requests" then
-        require("enhancer_requests_page").open(page.plugin, page.catalog)
+        require("enhancer_requests_page").open(page.plugin, page.catalog, page)
     elseif kind == "enh_queue_now" then
         local d = WifiSync.syncNow(false, true)
         if not (d and d.action ~= "wait") then
