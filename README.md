@@ -19,7 +19,7 @@ KOReader and the BookOrbit plugin stay **unmodified**: everything here is added 
 | | |
 |---|---|
 | **Offline library** | One small SQLite copy of the library answers Library, Series, Authors, shelves, On device and search with no connection, in the server's own order. |
-| **Every book opens offline** | Each book's page (description, pages, formats, status) is kept on the device. Books that aren't on the Kobo open too, and their button becomes **Queue download**: the queue downloads on a later background sync, within limits you set. Mark as read, Want to read and star ratings work offline and are sent on the next sync. |
+| **Every book opens offline** | Each book's page (description, pages, formats, status, similar books) is kept on the device. Books that aren't on the Kobo open too, and their button becomes **Queue download**: the queue downloads on a later background sync, within limits you set. Mark as read, Want to read and star ratings work offline and are sent on the next sync. |
 | **Quiet background sync** | Every 15 to 120 minutes Wi-Fi comes on without a prompt, BookOrbit syncs, the library copy and covers refresh, queued books download, and Wi-Fi goes off again. Nothing appears on screen. |
 | **Fast Wi-Fi connect** | The channel of each saved network is remembered, so connecting scans one channel instead of all of them: a few seconds instead of about 30, for manual connects too. A wrong password is reported by name instead of looping for minutes. |
 | **Book requests** | Search for a book that isn't in the library, request it, and follow it from the Kobo (covers, status, progress, cancel). There is a Home widget showing what is ready. |
@@ -105,8 +105,7 @@ scripts/                               emulator, screenshots, deploy, log pull, 
 - It depends on KOReader and BookOrbit internals, so it is pinned to the versions above; other versions may switch parts off.
 - Book requests use the web sign-in because BookOrbit's request routes aren't reachable with the plugin's own credentials.
   A request endpoint on the server's KOReader API would be the cleaner way, and needs a server change.
-- Not done yet: choosing a file when queueing a book with several, a "similar books" strip on offline pages, requests typed
-  offline and sent on the next sync.
+- Not done yet: choosing a file when queueing a book with several, and requests typed offline and sent on the next sync.
 
 ## How it was built
 

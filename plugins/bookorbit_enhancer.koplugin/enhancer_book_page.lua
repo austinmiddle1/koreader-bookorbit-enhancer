@@ -37,6 +37,16 @@ function BookPage.detailFor(catalog, book_id)
             if item[key] ~= nil then stored[key] = item[key] end
         end
     end
+    -- The similar shelf: the stored ids, as books from the library copy (BookOrbit builds the shelf from relatedSections).
+    if type(stored.similarIds) == "table" and #stored.similarIds > 0 then
+        local ok_similar, shelf = pcall(function()
+            local ids = {}
+            for _i, id in ipairs(stored.similarIds) do ids[#ids + 1] = tostring(id) end
+            local answer = require("enhancer_catalog").answerBooks({ ids = table.concat(ids, ","), size = #ids, page = 1, sort = "title", order = "asc" })
+            return require("enhancer_details_plan").similarBooks(stored.similarIds, answer and answer.items)
+        end)
+        if ok_similar and #shelf > 0 then stored.relatedSections = { { id = "similar", books = shelf } } end
+    end
     local Queue = require("enhancer_queue")
     local rating = Queue.pendingRatings(accountOf(catalog))[tostring(book_id)]
     if rating ~= nil then stored.rating = rating > 0 and rating or nil end

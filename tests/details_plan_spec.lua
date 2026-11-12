@@ -36,4 +36,28 @@ describe("details plan", function()
     it("fetches nothing when everything is current", function()
         assert.are.same({}, Plan.pending({ { id = 1, updatedAt = "a" } }, { [1] = "a" }))
     end)
+
+    it("keeps the similar shelf as ids, without the book itself, at most 12", function()
+        local books = {}
+        for i = 1, 20 do books[#books + 1] = { id = 100 + i, title = "x" } end
+        books[#books + 1] = { id = 7 }
+        local ids = Plan.similarIds({ id = 7, relatedSections = {
+            { id = "author", books = { { id = 5 } } }, { id = "similar", books = books } } })
+        assert.are.equal(12, #ids)
+        assert.are.equal(101, ids[1])
+        local out = Plan.strip({ id = 7, relatedSections = { { id = "similar", books = { { id = 9 } } } } })
+        assert.are.same({ 9 }, out.similarIds)
+        assert.is_nil(out.relatedSections)
+    end)
+
+    it("stores an empty list when there is no similar shelf, so the page counts as current", function()
+        assert.are.same({}, Plan.strip({ id = 1 }).similarIds)
+    end)
+
+    it("puts the similar books in the stored order and leaves out those the library copy lacks", function()
+        local items = { { id = 3, title = "c" }, { id = 1, title = "a" } }
+        local out = Plan.similarBooks({ 1, 2, 3 }, items)
+        assert.are.same({ 1, 3 }, { out[1].id, out[2].id })
+        assert.are.equal(2, #out)
+    end)
 end)

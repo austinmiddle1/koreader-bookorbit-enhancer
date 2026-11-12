@@ -67,12 +67,13 @@ function Details.belongsTo(account)
     return c ~= nil and account ~= nil and meta(c, "account") == account
 end
 
---- id -> stored updatedAt, for the planner.
+--- id -> stored updatedAt, for the planner. A page stored before the similar-books list was kept (no "similarIds" in
+--- it) is reported with no version, so the next syncs fetch it again; it keeps answering until then.
 function Details.have()
     local c = open(false)
     local out = {}
     if not c then return out end
-    local stmt = c:prepare("SELECT book_id, updated_at FROM details")
+    local stmt = c:prepare([[SELECT book_id, CASE WHEN json LIKE '%"similarIds"%' THEN updated_at ELSE '' END FROM details]])
     local row = stmt:step()
     while row do
         out[tonumber(row[1])] = row[2]

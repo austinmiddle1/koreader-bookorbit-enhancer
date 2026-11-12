@@ -76,4 +76,8 @@ One category in BookOrbit's Settings holds everything the plugin does (`enhancer
 ## Decisions to revisit
 - Primary file only, in BookOrbit's delivery-preference variant; no per-file choice when queueing.
 - 150 details per sync, 3 books per sync: both are constants, easy to raise.
-- Similar books are not stored; the page shows its series and author links from the catalog instead.
+- Similar books: only their ids are stored (`similarIds`, at most 12, kept by `Plan.strip`). The offline page rebuilds the
+  shelf from the library copy in the stored order (`BookPage.detailFor` sets `relatedSections`, which BookOrbit's own page
+  code draws), so covers and titles come from what is already on the device. BookOrbit shows the shelf only for books
+  that have genres or tags. Pages stored before this was kept have no `similarIds`; `Details.have` reports them with no
+  version so the next syncs fetch them again (150 a sync) and they keep answering meanwhile.
