@@ -64,7 +64,8 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
   see `scripts/lib-kobo.sh`. Restart KOReader on the Kobo afterwards. Don't run it unless asked: it
   changes the user's device.
 - `scripts/kobo-progress-to-koreader.py --db <copy of .kobo/KoboReader.sqlite> --root <Kobo mount> [--dry-run]` — carries the
-  stock reader's progress (percent, status) into KOReader's per-book files; never overwrites existing ones.
+  stock reader's progress (percent, status) into KOReader's per-book files; never overwrites existing ones. KOReader ignores percent-only files:
+  a working position needs `last_xpointer` (emulator verb `setpos <epub> <percent>` computes it; see the script's header).
 - `scripts/pull-log.sh [-n N | --all]` — copy the Kobo's `crash.log` to `logs/kobo-crash.log` and show our lines.
 
 shot/tap go through `enhancer_devinput.lua` (enabled only by `BOE_DEV_INPUT`, set in emu.sh):

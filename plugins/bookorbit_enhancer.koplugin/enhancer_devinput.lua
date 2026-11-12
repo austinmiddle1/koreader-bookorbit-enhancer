@@ -75,6 +75,31 @@ local function dispatch(line)
         end
         return
     end
+    local pos_path, pos_percent = line:match("^setpos%s+(.-)%s+(%d+%.?%d*)$")
+    if pos_path then
+        -- Emulator only: open a book, go to a percentage, close it (KOReader writes its own progress file with the exact
+        -- spot in the text). Used to turn the stock Kobo reader's whole percents into positions KOReader restores.
+        local ReaderUI = require("apps/reader/readerui")
+        logger.info("[enhancer] devinput: setpos", pos_path, pos_percent)
+        ReaderUI:showReader(pos_path)
+        UIManager:scheduleIn(8, function()
+            local ui = ReaderUI.instance
+            if not ui or not ui.rolling then logger.warn("[enhancer] devinput: setpos: no reader"); return end
+            ui:handleEvent(Event:new("GotoPercent", tonumber(pos_percent)))
+            UIManager:scheduleIn(2, function()
+                logger.info("[enhancer] devinput: setpos done at", ui.rolling.xpointer)
+                ui:onClose()
+            end)
+        end)
+        return
+    end
+    local open_path = line:match("^openfile%s+(.+)$")
+    if open_path then
+        -- Emulator only: open a file in the reader.
+        logger.info("[enhancer] devinput: openfile", open_path)
+        require("apps/reader/readerui"):showReader(open_path)
+        return
+    end
     local book_id = line:match("^book%s+(%d+)")
     if book_id then
         -- Emulator only: open a book's page (BookOrbit's loadBookDetail).
