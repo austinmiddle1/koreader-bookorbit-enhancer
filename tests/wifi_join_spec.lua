@@ -35,7 +35,7 @@ describe("wifi join", function()
     it("adds the strongest saved network, with a key made from its password", function()
         local Join = stub({
             { ssid = "Cafe", signal_quality = 95 },                       -- not saved
-            { ssid = "Oreo", signal_quality = 40, password = "pw" },
+            { ssid = "ExampleNet", signal_quality = 40, password = "pw" },
             { ssid = "Guest", signal_quality = 70, password = "secret" },
         })
         local status, ssid = Join.run({})
@@ -81,7 +81,7 @@ describe("wifi join", function()
         package.loaded["ui/network/manager"].getNetworkList = function() scanned = true end
         package.loaded["ui/network/manager"].getAllSavedNetworks = function()
             return { data = {
-                Oreo = { ssid = "Oreo", password = "pw" },
+                ExampleNet = { ssid = "ExampleNet", password = "pw" },
                 Guest = { ssid = "Guest", password = "" },
                 Known = { ssid = "Known", password = "x" },
             } }

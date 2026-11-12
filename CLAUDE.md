@@ -2,7 +2,7 @@
 
 One KOReader plugin plus a few userpatches that make a Kobo Libra Colour feel like the
 stock Kobo experience, with BookOrbit as the home screen. KOReader and the BookOrbit
-plugin stay unforked. Plan: https://claude.ai/artifact/J9N5oRM6XdFZApX3MC2de2
+plugin stay unforked.
 
 ## What is built (spec for each in `docs/spec/`)
 - Background Wi-Fi sync, quiet connect with remembered channels (`phase-1-wifi-sync-offline.md`):

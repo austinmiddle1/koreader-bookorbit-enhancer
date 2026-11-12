@@ -90,7 +90,7 @@ Tested on a customised four-page board (saved by stock BookOrbit):
 
 ## Default layout
 
-A fresh install gets the developer's own Home layout (four pages: Home, Insights, Library, Decor on the
+A fresh install gets the author's own Home layout (four pages: Home, Insights, Library, Decor on the
 four-column Libra Colour screen), shipped as `enhancer_default_board.lua` and applied once by
 `enhancer_defaults.lua` when no board has been saved yet. A saved board is never replaced automatically;
 Tools > BookOrbit Enhancer > "Reset Home layout…" replaces it on request.

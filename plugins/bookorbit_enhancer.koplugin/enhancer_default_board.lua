@@ -1,6 +1,6 @@
 --[[--
 The Enhancer's default Home layout for BookOrbit: four pages (Home, Insights, Library, Decor) on the
-four-column screen of the Libra Colour, copied from the developer's own board. Applied once on a fresh
+four-column screen of the Libra Colour, copied from the author's own board. Applied once on a fresh
 install (see enhancer_defaults.lua), and on request from Tools > BookOrbit Enhancer > Reset Home layout.
 --]]
 return {

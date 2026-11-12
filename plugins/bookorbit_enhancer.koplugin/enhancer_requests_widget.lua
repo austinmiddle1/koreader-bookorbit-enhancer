@@ -96,7 +96,10 @@ local function build(ctx, w, hh, catalog)
     local BoardColour = require("bookorbit_board_colour")
     local INK, px = BoardMetrics.INK, BoardMetrics.px
     local text, vstack, hstack, space, flex, icon = BoardUI.text, BoardUI.vstack, BoardUI.hstack, BoardUI.space, BoardUI.flex, BoardUI.icon
-    local client = catalog and catalog.client
+    -- The board is sometimes drawn while no catalog is at hand (just after a book closes): the last client seen stands in,
+    -- so a signed-in tile doesn't flash "Ask for a book".
+    local client = (catalog and catalog.client) or Widget.last_client
+    if client then Widget.last_client = client end
     local signed_in = client and Api.signedIn(client)
     local state = signed_in and Widget.state(client) or nil
     local pad = px(12)

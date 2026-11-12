@@ -50,7 +50,7 @@ function Defaults.apply(reader_settings, bo_settings, force)
     end)
 
     -- The Home layout: on a fresh install, and once more (version 4) over a board saved before the Enhancer
-    -- shipped one, because the developer's own layout is meant to be the default on their Kobo too. After
+    -- shipped one, because the author's own layout is meant to be the default on their Kobo too. After
     -- that a board you save is never replaced here (Reset Home layout does that on request).
     if (3 > applied and bo_settings.catalog_board == nil) or 4 > applied then
         bo_settings.catalog_board = Defaults.board()

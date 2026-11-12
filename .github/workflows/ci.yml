@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: leafo/gh-actions-lua@v10
+        with:
+          luaVersion: "5.1"
+
+      - uses: leafo/gh-actions-luarocks@v4
+
+      - name: Install busted and luacheck
+        run: luarocks install busted && luarocks install luacheck
+
+      - name: Lint
+        run: luacheck --config .luacheckrc plugins patches tests
+
+      - name: Unit tests
+        run: busted tests/
