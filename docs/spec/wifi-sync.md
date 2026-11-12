@@ -1,4 +1,4 @@
-# Phase 1: background Wi-Fi sync + offline home page
+# Background Wi-Fi sync and the offline home page
 
 **Gate (on the Kobo):** a day offline with no Wi-Fi prompts; syncs on its own once home.
 Background on the offline part: `offline-wifi-prompts.md`.

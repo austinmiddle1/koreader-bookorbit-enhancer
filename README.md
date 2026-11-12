@@ -60,7 +60,7 @@ KOReader and the BookOrbit plugin stay **unmodified**: everything here is added 
 A few of the more interesting problems are written up in the specs: why KOReader ignores a percent-only progress file and
 how positions were computed instead ([progress transfer](docs/spec/progress-transfer.md)), why a fresh Kobo's top menu
 bounced straight back to BookOrbit, and how a wrong Wi-Fi password is recognised from the supplicant's own events
-([Wi-Fi](docs/spec/phase-1-wifi-sync-offline.md)). All specs are in [`docs/spec/`](docs/spec/).
+([Wi-Fi](docs/spec/wifi-sync.md)). All specs are in [`docs/spec/`](docs/spec/).
 
 ## Install
 
@@ -85,7 +85,7 @@ Expects checkouts of KOReader (v2026.03, built with `./kodev build`) and BookOrb
 scripts/emu.sh -b            # the KOReader emulator with this plugin and BookOrbit linked in
 scripts/shot.sh              # screenshot it;  scripts/tap.sh x y [hold|swipe DIR|drag X2]  to drive it
 scripts/lint.sh              # luacheck
-busted tests/                # unit tests (131 specs, pure Lua)
+busted tests/                # unit tests (pure Lua)
 ```
 
 CI runs luacheck and the unit tests on every push, and checks that every KOReader and BookOrbit function the plugin wraps or
@@ -94,7 +94,7 @@ BookOrbit main. `EMU_SIZE=clara3q` runs the emulator at the Kobo Clara Colour's 
 size. `CLAUDE.md` holds the working notes (commands, rules for wrapping, dev verbs).
 
 ```
-plugins/bookorbit_enhancer.koplugin/   the plugin: 47 Lua files, enhancer_*.lua (one concern each)
+plugins/bookorbit_enhancer.koplugin/   the plugin: enhancer_*.lua, one concern each
 tests/                                 busted specs for the pure modules
 docs/spec/                             one page per feature: what it does and why
 scripts/                               emulator, screenshots, deploy, log pull, progress transfer

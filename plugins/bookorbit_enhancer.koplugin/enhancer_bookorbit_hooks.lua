@@ -1,7 +1,7 @@
 --[[--
 Wraps on the BookOrbit plugin (pinned v3.6.0) so its home page works offline
 and nothing it does on its own prompts for Wi-Fi. Spec:
-docs/spec/phase-1-wifi-sync-offline.md. Installed once per process: the
+docs/spec/wifi-sync.md. Installed once per process: the
 catalog mixins are copied onto the BookOrbitCatalog class, so one wrap there
 covers every caller.
 --]]

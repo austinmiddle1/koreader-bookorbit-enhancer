@@ -12,7 +12,15 @@ jobs:
     name: Build the plugin zip
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: The tag matches the plugin's version
+        run: |
+          version="$(sed -n 's/^Compat.VERSION = "\([^"]*\)".*/\1/p' plugins/bookorbit_enhancer.koplugin/enhancer_compat.lua)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match Compat.VERSION $version in enhancer_compat.lua" >&2
+            exit 1
+          fi
 
       - name: Zip the plugin
         run: |

@@ -106,6 +106,7 @@ function Enhancer:checkVersions()
     local bo_version = bo and bo.PLUGIN_VERSION
     local lines = Compat.check(rev, bo_version)
     local health = require("enhancer_health")
+    health.header = Compat.header(rev, bo_version)
     if #lines == 0 then
         health.set("version check", true)
         return

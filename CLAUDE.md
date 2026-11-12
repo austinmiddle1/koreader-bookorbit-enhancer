@@ -1,11 +1,11 @@
 # KOReader BookOrbit Enhancer
 
-One KOReader plugin plus a few userpatches that make a Kobo Libra Colour feel like the
+One KOReader plugin that makes a Kobo Libra Colour feel like the
 stock Kobo experience, with BookOrbit as the home screen. KOReader and the BookOrbit
 plugin stay unforked.
 
 ## What is built (spec for each in `docs/spec/`)
-- Background Wi-Fi sync, quiet connect with remembered channels (`phase-1-wifi-sync-offline.md`):
+- Background Wi-Fi sync, quiet connect with remembered channels (`wifi-sync.md`):
   `enhancer_wifisync.lua`, `enhancer_sync_policy.lua`, `enhancer_wifi_join.lua`, `enhancer_restore_wifi.sh`, `enhancer_obtain_ip.sh`.
 - BookOrbit works offline with no Wi-Fi prompts (`offline-wifi-prompts.md`): `enhancer_bookorbit_hooks.lua`.
 - Local catalog: one SQLite copy of the library answers book lists, Series/Authors, shelves, On device and
@@ -30,7 +30,7 @@ plugin stay unforked.
 Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 
 ## Layout
-- `plugins/bookorbit_enhancer.koplugin/` — our plugin. `patches/` — userpatches. `tests/` — busted specs.
+- `plugins/bookorbit_enhancer.koplugin/` — our plugin. `tests/` — busted specs.
 - `docs/spec/` — one-page spec per phase. Read the relevant one before starting work.
 - Plugin modules are named `enhancer_*.lua` (all plugin dirs share `package.path`).
 - Reference source, READ-ONLY, never edit:
@@ -39,8 +39,8 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
   - `../bookorbit/koreader-plugin/bookorbit.koplugin/` — the BookOrbit plugin (pinned: v3.6.0, matches the server).
 
 ## Hard rules
-- Never edit `../koreader` or `../bookorbit`. Change behaviour by wrapping functions from our
-  plugin or patches, not by copying files.
+- Never edit `../koreader` or `../bookorbit`. Change behaviour by wrapping their functions from
+  our plugin, not by copying files.
 - Every wrap checks the target still exists and is wrapped in pcall, so failure logs instead of crashing.
 - Prefix every log line with `[enhancer]`.
 - Honour the kill switch: `<data dir>/enhancer.disabled` turns everything off. The one exception is `enhancer_devinput.lua` (emulator-only, needs `BOE_DEV_INPUT`),
@@ -59,7 +59,7 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 - `scripts/emu-stop.sh` — stop the emulator.
 - `scripts/lint.sh [files]` — luacheck (Lua 5.1 build in ~/.luarocks) with KOReader's config.
 - `~/.luarocks/bin/busted tests/` — unit tests (pure-Lua modules only, run from the repo root).
-- `scripts/deploy.sh` — lint, test, then copy the plugin (and `patches/*.lua`) to the Kobo over SSH.
+- `scripts/deploy.sh` — lint, test, then copy the plugin to the Kobo over SSH.
   `--usb [DIR]` for a USB-mounted Kobo, `--backup` first saves its settings/history/plugins to `backups/`,
   `--check` tests the connection, `-n` is a dry run. Needs `KOBO_HOST` (env or git-ignored `local.env`);
   see `scripts/lib-kobo.sh`. Restart KOReader on the Kobo afterwards. Don't run it unless asked: it

@@ -6,6 +6,8 @@ Pure: strings in, answers out (unit tested, tests/compat_spec.lua).
 --]]
 local Compat = {}
 
+Compat.VERSION = "0.1.0"   -- the plugin's own version; a release tag is v<this> (the release workflow checks)
+
 Compat.BUILT_FOR = {
     koreader = "v2026.03",   -- KOReader's git-rev (a release, or "v2026.03-12-gabc..." for a nightly after it)
     bookorbit = "2.1.0",     -- the BookOrbit plugin's PLUGIN_VERSION (ships with BookOrbit v3.6.0)
@@ -32,6 +34,12 @@ function Compat.check(koreader_rev, bookorbit_version)
             .. "; the Enhancer was built for " .. Compat.BUILT_FOR.bookorbit .. "."
     end
     return lines
+end
+
+--- "Enhancer 0.1.0 · KOReader v2026.03 · BookOrbit plugin 2.1.0": the first line of the parts report.
+function Compat.header(koreader_rev, bookorbit_version)
+    return "Enhancer " .. Compat.VERSION .. " · KOReader " .. tostring(koreader_rev or "?")
+        .. " · BookOrbit plugin " .. tostring(bookorbit_version or "?")
 end
 
 --- A key for "already told the user about this pair of versions".

@@ -32,4 +32,15 @@ describe("compat", function()
         assert.are_not.equal(Compat.key("a", "1"), Compat.key("a", "2"))
         assert.are.equal(Compat.key("a", "1"), Compat.key("a", "1"))
     end)
+
+    it("names the plugin version and both others in the header", function()
+        assert.are.equal("Enhancer " .. Compat.VERSION .. " · KOReader v1 · BookOrbit plugin 2", Compat.header("v1", "2"))
+    end)
+
+    it("is built for the same versions the CI job checks, and the README names", function()
+        local function read(path) local f = assert(io.open(path)); local t = f:read("*a"); f:close(); return t end
+        local ci = read(".github/workflows/ci.yml")
+        assert.is_truthy(ci:find('koreader: "' .. Compat.BUILT_FOR.koreader .. '"', 1, true))
+        assert.is_truthy(read("README.md"):find(Compat.BUILT_FOR.koreader, 1, true))
+    end)
 end)

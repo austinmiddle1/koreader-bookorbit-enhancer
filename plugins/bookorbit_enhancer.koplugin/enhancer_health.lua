@@ -4,7 +4,7 @@ an update moves what a hook looks for, that part switches itself off and logs a 
 keeps the result of each install so a settings row (and the Tools menu) can say which parts are active.
 Plain tables in, so it is unit tested with busted (tests/health_spec.lua).
 --]]
-local Health = { parts = {}, order = {} }
+local Health = { parts = {}, order = {}, header = nil }  -- header: a line of versions put first in the reports
 
 --- Records a part. ok: true/false; detail: why it is off.
 function Health.set(name, ok, detail)
@@ -38,17 +38,21 @@ function Health.summary()
 end
 
 --- A short report for a dialog with room for a few lines: the parts that are off, or that all are on.
+local function withHeader(text)
+    return Health.header and (Health.header .. "\n\n" .. text) or text
+end
+
 function Health.report()
     local active, total, off = Health.counts()
     if total == 0 then return "No parts reported yet." end
-    if #off == 0 then return "All " .. total .. " parts are active." end
+    if #off == 0 then return withHeader("All " .. total .. " parts are active.") end
     local lines = {}
     for _i, name in ipairs(off) do
         local detail = Health.parts[name].detail
         lines[#lines + 1] = "OFF  " .. name .. (detail and (" (" .. detail .. ")") or "")
     end
     lines[#lines + 1] = "The other " .. active .. " are active."
-    return table.concat(lines, "\n")
+    return withHeader(table.concat(lines, "\n"))
 end
 
 --- One line per part, for a message with room (the Tools menu).
@@ -57,7 +61,7 @@ function Health.fullReport()
     for _i, p in ipairs(Health.list()) do
         lines[#lines + 1] = (p.ok and "On   " or "OFF  ") .. p.name .. ((not p.ok and p.detail) and (" (" .. p.detail .. ")") or "")
     end
-    return table.concat(lines, "\n")
+    return withHeader(table.concat(lines, "\n"))
 end
 
 return Health

@@ -10,19 +10,19 @@ jobs:
     name: Lint and unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: leafo/gh-actions-lua@v10
+      - uses: leafo/gh-actions-lua@v13
         with:
           luaVersion: "5.1"
 
-      - uses: leafo/gh-actions-luarocks@v4
+      - uses: leafo/gh-actions-luarocks@v6
 
       - name: Install busted and luacheck
         run: luarocks install busted && luarocks install luacheck
 
       - name: Lint
-        run: luacheck --config .luacheckrc plugins patches tests
+        run: luacheck --config .luacheckrc plugins tests
 
       - name: Unit tests
         run: busted tests/
@@ -39,15 +39,15 @@ jobs:
           - { label: "KOReader v2026.03 + BookOrbit v3.6.0 (pinned)", koreader: "v2026.03", bookorbit: "v3.6.0", informational: false }
           - { label: "KOReader master + BookOrbit main (newer)", koreader: "master", bookorbit: "main", informational: true }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: koreader/koreader
           ref: ${{ matrix.koreader }}
           path: upstream/koreader
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: bookorbit/bookorbit
           ref: ${{ matrix.bookorbit }}

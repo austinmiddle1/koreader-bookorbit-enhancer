@@ -42,4 +42,11 @@ describe("health", function()
         Health.set("b", false, "gone")
         assert.are.equal("OFF  b (gone)\nThe other 1 are active.", Health.report())
     end)
+
+    it("puts the version line first in the reports when there is one", function()
+        Health.set("a", true)
+        Health.header = "Enhancer 1 · KOReader x"
+        assert.are.equal("Enhancer 1 · KOReader x\n\nAll 1 parts are active.", Health.report())
+        assert.is_truthy(Health.fullReport():find("^Enhancer 1"))
+    end)
 end)

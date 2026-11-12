@@ -1,5 +1,5 @@
 --[[--
-The settings the Enhancer needs (spec: docs/spec/phase-1-wifi-sync-offline.md),
+The settings the Enhancer needs (spec: docs/spec/wifi-sync.md),
 applied once so anything you change afterwards is kept. Each default carries
 the version it arrived in, so a new one is applied without resetting ones you
 have since changed. Bump VERSION when adding one. Plain tables in, so it is

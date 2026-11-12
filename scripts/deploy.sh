@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy the plugin (and any userpatches) to the Kobo. Lints and runs the tests first.
+# Copy the plugin to the Kobo. Lints and runs the tests first.
 #
 #   scripts/deploy.sh                  over SSH (see scripts/lib-kobo.sh for setup)
 #   scripts/deploy.sh --usb [DIR]      to a Kobo mounted over USB (DIR = its mount point; found
@@ -38,11 +38,6 @@ PLUGIN_SRC="$ROOT/plugins/$PLUGIN_NAME"
 VERSION="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 git -C "$ROOT" diff --quiet HEAD 2>/dev/null || VERSION="$VERSION+uncommitted"
 STAMP="$VERSION $(date '+%Y-%m-%d %H:%M')"
-
-# Patches to send: our own *.lua only. Never delete other patches on the device.
-shopt -s nullglob
-PATCHES=("$ROOT"/patches/*.lua)
-shopt -u nullglob
 
 # ---------------------------------------------------------------- checks
 if [ "$CHECKS" = 1 ] && [ "$CHECK_ONLY" = 0 ]; then
@@ -89,11 +84,6 @@ if [ "$MODE" = usb ]; then
     run mkdir -p "$DEST/plugins"
     run rsync -a --delete --exclude='.*' "$PLUGIN_SRC/" "$DEST/plugins/$PLUGIN_NAME/"
     [ "$DRY" = 1 ] || echo "$STAMP" > "$DEST/plugins/$PLUGIN_NAME/.deployed"
-    if [ ${#PATCHES[@]} -gt 0 ]; then
-        say "copying ${#PATCHES[@]} patch file(s)"
-        run mkdir -p "$DEST/patches"
-        run cp "${PATCHES[@]}" "$DEST/patches/"
-    fi
     run sync
     say "done. Eject the Kobo; KOReader loads the new code when it starts."
     exit 0
@@ -119,12 +109,6 @@ else
     # Unpack beside the old copy and swap, so a dropped connection leaves the old plugin intact.
     # (The .new folder doesn't end in .koplugin, so KOReader never loads it.)
     (cd "$PLUGIN_SRC" && tar -cf - -- *) | kobo_ssh "set -e; cd '$KOBO_DIR/plugins' && rm -rf '$PLUGIN_NAME.new' && mkdir '$PLUGIN_NAME.new' && tar -xf - -C '$PLUGIN_NAME.new' && echo '$STAMP' > '$PLUGIN_NAME.new/.deployed' && rm -rf '$PLUGIN_NAME' && mv '$PLUGIN_NAME.new' '$PLUGIN_NAME' && sync"
-fi
-if [ ${#PATCHES[@]} -gt 0 ]; then
-    say "copying ${#PATCHES[@]} patch file(s)"
-    if [ "$DRY" = 1 ]; then echo "  (dry run) tar the patches | ssh: unpack into $KOBO_DIR/patches"; else
-        tar -C "$ROOT/patches" -cf - "${PATCHES[@]##*/}" | kobo_ssh "mkdir -p '$KOBO_DIR/patches' && tar -xf - -C '$KOBO_DIR/patches' && sync"
-    fi
 fi
 say "done ($STAMP). Restart KOReader on the Kobo (menu > Exit > Restart KOReader) to load it."
 say "check the result with scripts/pull-log.sh"

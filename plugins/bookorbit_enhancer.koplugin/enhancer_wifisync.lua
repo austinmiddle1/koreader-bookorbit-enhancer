@@ -1,7 +1,7 @@
 --[[--
 Background Wi-Fi sync: every so often, quietly bring Wi-Fi up, let BookOrbit
 sync, and take Wi-Fi down again. Never shows anything. Spec:
-docs/spec/phase-1-wifi-sync-offline.md.
+docs/spec/wifi-sync.md.
 
 State lives in this module, not in the plugin instance: KOReader rebuilds the
 plugin on every file manager <-> reader switch, but a cycle may span one.
