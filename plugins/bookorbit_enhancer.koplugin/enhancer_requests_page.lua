@@ -13,7 +13,17 @@ local T = require("ffi/util").template
 
 local Pages = {}
 
-local PER_PAGE = 7
+local PER_PAGE = 6
+
+-- Runs fn in a Trapper coroutine without a loading pill (the screen stays as it is); skipped without Wi-Fi.
+local function quiet(fn)
+    if not NetworkMgr:isConnected() then return end
+    require("ui/trapper"):wrap(function()
+        local ok, err = pcall(fn)
+        if not ok then logger.err("[enhancer] requests:", err) end
+    end)
+end
+
 
 local function toast() return require("bookorbit_toast") end
 
@@ -72,6 +82,12 @@ local function listPage(plugin, catalog, spec)
                 if action.kind == "enh_rpage" then
                     offset = math.max(0, offset + action.delta * PER_PAGE)
                     pg:refresh()
+                    if spec.prepare then
+                        local list = spec.entries()
+                        local slice = {}
+                        for i = offset + 1, math.min(#list, offset + PER_PAGE) do slice[#slice + 1] = list[i] end
+                        quiet(function() if spec.prepare(slice) then pg:refresh() end end)
+                    end
                 elseif spec.on_action then
                     spec.on_action(pg, action)
                 end
@@ -126,8 +142,29 @@ end
 
 local function clientOf(catalog) return catalog and catalog.client end
 
+-- A row with the book's cover on the left (a placeholder with the title until the cover has been fetched), the
+-- title and a line under it, and a small icon on the right. o: title, sub, icon, url, action.
+local function coverRow(iw, o)
+    local BoardUI, BoardMetrics = require("bookorbit_board_ui"), require("bookorbit_board_metrics")
+    local INK, px = BoardMetrics.INK, BoardMetrics.px
+    local cw, ch = px(46), px(69)
+    local cover = BoardUI.cover({ title = o.title }, cw, ch, { path = Api.coverFile(o.url), border = math.max(1, px(0.75)),
+        border_col = INK.gb, crop_tol = 0.3, plate = true })
+    local glyph = BoardUI.icon(o.icon or "info", px(22), { sw = 2 })
+    local text_w = iw - cw - px(14) - px(22) - px(14)
+    local column = BoardUI.vstack({ w = text_w }, {
+        BoardUI.text(o.title or "?", { s = 16, w = text_w, lines = 2, data = true }),
+        o.sub and o.sub ~= "" and BoardUI.text(o.sub, { s = 13, col = INK.g4, w = text_w, lines = 2, data = true }) or false,
+    })
+    local h = math.max(px(86), column:getSize().h + px(16))
+    local row = BoardUI.hstack({ w = iw, h = h, gap = px(14), valign = "center" }, { cover, column, BoardUI.flex(0), glyph })
+    local out = o.action and BoardUI.hit(row, o.action) or row
+    out._no_icon = true
+    return out
+end
+
 -- ---------------------------------------------------------------- my requests
-local function openMine(plugin, catalog, parent)
+function Pages.openMine(plugin, catalog, parent)
     local client = clientOf(catalog)
     local MenuUI = require("bookorbit_menu_ui")
     local items = {}
@@ -136,15 +173,19 @@ local function openMine(plugin, catalog, parent)
 
     local function load()
         online(_("Loading your requests…"), function()
-            local body, err = Api.get(client, "/book-requests", { limit = 50, sortBy = "createdAt", sortDir = "desc" })
+            local body, err, errbody = Api.get(client, "/book-requests", { limit = 50, sortBy = "createdAt", sortDir = "desc" })
             if not body then
-                toast().error(Api.errorText(err))
+                toast().error(Api.errorText(err, errbody))
                 if err == "signed_out" and parent then parent:refresh() end
                 return
             end
             items, loaded = {}, true
             for _i, item in ipairs(type(body.items) == "table" and body.items or {}) do items[#items + 1] = item end
             if page then page:refresh() end
+            -- Covers for the first page, then draw again.
+            local urls = {}
+            for i = 1, math.min(#items, PER_PAGE) do urls[#urls + 1] = items[i].coverUrl end
+            if Api.fetchCovers(client, urls) > 0 and page then page:refresh() end
         end)
     end
 
@@ -152,8 +193,8 @@ local function openMine(plugin, catalog, parent)
         require("bookorbit_dialog_ui").confirm{ title = _("Cancel this request?"), text = item.title or "",
             ok_label = _("Cancel request"), on_ok = function()
                 online(_("Cancelling…"), function()
-                    local body, err = Api.call(client, "POST", "/book-requests/" .. tostring(item.id) .. "/cancel")
-                    if not body then toast().error(Api.errorText(err)); return end
+                    local body, err, errbody = Api.call(client, "POST", "/book-requests/" .. tostring(item.id) .. "/cancel")
+                    if not body then toast().error(Api.errorText(err, errbody)); return end
                     toast().show(_("Request cancelled"), { icon = "x" })
                     load()
                 end)
@@ -170,9 +211,13 @@ local function openMine(plugin, catalog, parent)
             local download = type(item.download) == "table" and item.download or nil
             local label = Plan.statusLabel(item.status, download and download.progressPercent)
             local authors = type(item.authors) == "table" and table.concat(item.authors, ", ", 1, math.min(#item.authors, 2)) or nil
-            local sub = authors and authors ~= "" and (authors .. " · " .. label) or label
-            return MenuUI.row(iw, { icon = Plan.statusIcon(item.status), label = item.title or "?", sub = sub, sublines = 1, h = 58,
-                action = { kind = "enh_request_tap", item = item } })
+            return coverRow(iw, { title = item.title, sub = authors and authors ~= "" and (authors .. " · " .. label) or label,
+                icon = Plan.statusIcon(item.status), url = item.coverUrl, action = { kind = "enh_request_tap", item = item } })
+        end,
+        prepare = function(slice)
+            local urls = {}
+            for _i, item in ipairs(slice) do urls[#urls + 1] = item.coverUrl end
+            return Api.fetchCovers(client, urls) > 0
         end,
         on_action = function(pg, action)
             if action.kind == "enh_reload" then return load() end
@@ -196,8 +241,8 @@ end
 local function submit(catalog, candidate, on_done)
     local client = clientOf(catalog)
     online(_("Requesting…"), function()
-        local body, err = Api.call(client, "POST", "/book-requests", Plan.payload(candidate, "ebook"))
-        if not body then toast().error(Api.errorText(err)); return end
+        local body, err, errbody = Api.call(client, "POST", "/book-requests", Plan.payload(candidate, "ebook"))
+        if not body then toast().error(Api.errorText(err, errbody)); return end
         toast().show(body.subscribed and _("Already requested. You'll get it too.") or _("Requested. BookOrbit is looking for it."), { icon = "check" })
         if on_done then on_done() end
     end)
@@ -219,8 +264,13 @@ local function openResults(plugin, catalog, query, candidates, availability)
             if a.ownedBookId then icon, tag = "circle-check", _("In your library")
             elseif a.existingRequestId then icon, tag = Plan.statusIcon(a.existingRequestStatus), T(_("Requested · %1"), Plan.statusLabel(a.existingRequestStatus)) end
             local sub = tag and (line ~= "" and (tag .. " · " .. line) or tag) or line
-            return MenuUI.row(iw, { icon = icon, label = candidate.title or candidate.displayTitle or "?", sub = sub, sublines = 1, h = 58,
+            return coverRow(iw, { title = candidate.title or candidate.displayTitle, sub = sub, icon = icon, url = candidate.coverUrl,
                 action = { kind = "enh_result_tap", index = index } })
+        end,
+        prepare = function(slice)
+            local urls = {}
+            for _i, candidate in ipairs(slice) do urls[#urls + 1] = candidate.coverUrl end
+            return Api.fetchCovers(clientOf(catalog), urls) > 0
         end,
         foot = function(iw) return { MenuUI.row(iw, { icon = "search", label = _("Search again"), action = { kind = "enh_search_again" } }) } end,
         on_action = function(pg, action)
@@ -249,22 +299,29 @@ local function openResults(plugin, catalog, query, candidates, availability)
     return page
 end
 
---- Asks what to search for, searches, and shows the results (annotated with what is already in the library or requested).
-function Pages.search(plugin, catalog, default)
+--- Searches for `query` and shows the results (annotated with what is already in the library or requested).
+function Pages.runSearch(plugin, catalog, query)
     local client = clientOf(catalog)
+    online(_("Searching…"), function()
+        local candidates, err, errbody = Api.search(client, query, 15)
+        if not candidates then toast().error(Api.errorText(err, errbody)); return end
+        if #candidates == 0 then toast().show(_("Nothing found"), { icon = "info" }); return end
+        local queries = {}
+        for _i, candidate in ipairs(candidates) do queries[#queries + 1] = Plan.availabilityQuery(candidate, "ebook") end
+        -- If this fails the results still show, just without "In your library" / "Requested".
+        local availability = Api.call(client, "POST", "/book-requests/availability", { items = queries })
+        local urls = {}
+        for i = 1, math.min(#candidates, PER_PAGE) do urls[#urls + 1] = candidates[i].coverUrl end
+        pcall(Api.fetchCovers, client, urls)
+        openResults(plugin, catalog, query, candidates, type(availability) == "table" and availability or {})
+    end)
+end
+
+--- Asks what to search for, then searches.
+function Pages.search(plugin, catalog, default)
     ask(_("Request a book"), _("Title and author"), default or "", false, _("Search"), function(query)
         query = (query or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if query == "" then return end
-        online(_("Searching…"), function()
-            local candidates, err = Api.search(client, query, 15)
-            if not candidates then toast().error(Api.errorText(err)); return end
-            if #candidates == 0 then toast().show(_("Nothing found"), { icon = "info" }); return end
-            local queries = {}
-            for _i, candidate in ipairs(candidates) do queries[#queries + 1] = Plan.availabilityQuery(candidate, "ebook") end
-            -- If this fails the results still show, just without "In your library" / "Requested".
-            local availability = Api.call(client, "POST", "/book-requests/availability", { items = queries })
-            openResults(plugin, catalog, query, candidates, type(availability) == "table" and availability or {})
-        end)
+        if query ~= "" then Pages.runSearch(plugin, catalog, query) end
     end)
 end
 
@@ -315,7 +372,7 @@ function Pages.open(plugin, catalog)
         on_action = function(pg, action)
             if action.kind == "enh_signin" then return signIn(plugin, catalog, pg) end
             if action.kind == "enh_search" then return Pages.search(plugin, catalog) end
-            if action.kind == "enh_mine" then return openMine(plugin, catalog, pg) end
+            if action.kind == "enh_mine" then return Pages.openMine(plugin, catalog, pg) end
             if action.kind == "enh_signout" then
                 require("bookorbit_dialog_ui").confirm{ title = _("Sign out?"), text = _("The Kobo forgets this sign-in. Your requests stay."),
                     ok_label = _("Sign out"), on_ok = function()

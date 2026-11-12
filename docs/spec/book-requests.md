@@ -29,6 +29,14 @@ retried automatically. Neither password nor tokens are logged. Needs Wi-Fi: noth
    now.
 4. Later: queue a fulfilled request's download automatically; requests typed offline and sent on the next sync.
 
+**Covers.** Search results and your requests carry a cover address on a provider's site. The lists draw a cover
+on the left of each row (a blank frame until it arrives): the first page is fetched with the results and the
+next pages as you page to them, in a subprocess, saved in `cache/enhancer/request-covers` (the newest 120 are
+kept). The fetch carries no sign-in header: a provider's site never sees the token.
+
+**Errors.** A failed call shows the server's own message after its status ("The server said 404. ..."), and logs the
+method, path and status (never a token, password or body).
+
 **Payload.** The server refuses unknown fields, so a request is built field by field from the search result
 (`provider` becomes `providerKey`; an integer `seriesIndex`; an http(s) `coverUrl`; `publishedYear` at most 9999;
 no `metadataSources`; no empty arrays).

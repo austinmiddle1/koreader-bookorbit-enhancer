@@ -52,6 +52,29 @@ local function dispatch(line)
         logger.info("[enhancer] devinput: server", server, client and "" or "(no open catalog)")
         return
     end
+    local req = line:match("^req%s+(.+)$")
+    if req then
+        -- Emulator only: run a book-request call as the signed-in web user and log what came back (counts, not data).
+        local bo = require("enhancer_wifisync").ui and require("enhancer_wifisync").ui.bookorbit
+        local catalog = bo and bo.catalog_browser
+        if catalog then
+            require("ui/trapper"):wrap(function()
+                local Api = require("enhancer_requests_api")
+                if req:match("^show ") then
+                    require("enhancer_requests_page").runSearch(bo, catalog, req:gsub("^show%s+", ""))
+                elseif req == "mineui" then
+                    require("enhancer_requests_page").openMine(bo, catalog)
+                elseif req == "mine" then
+                    local body, err = Api.get(catalog.client, "/book-requests", { limit = 50, sortBy = "createdAt", sortDir = "desc" })
+                    logger.info("[enhancer] devinput: req mine", body and ("items " .. #(body.items or {})) or ("error " .. tostring(err)))
+                else
+                    local found, err = Api.search(catalog.client, req:gsub("^search%s+", ""), 15)
+                    logger.info("[enhancer] devinput: req search", found and ("candidates " .. #found) or ("error " .. tostring(err)))
+                end
+            end)
+        end
+        return
+    end
     local book_id = line:match("^book%s+(%d+)")
     if book_id then
         -- Emulator only: open a book's page (BookOrbit's loadBookDetail).

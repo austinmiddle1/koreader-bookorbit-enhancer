@@ -91,6 +91,12 @@ describe("requests plan", function()
         assert.are.equal("https://x/y.jpg", body.coverUrl)
     end)
 
+    it("accepts a whole-number series position sent as a string", function()
+        assert.are.equal(2, Plan.payload({ title = "T", seriesIndex = "2" }).seriesIndex)
+        assert.is_nil(Plan.payload({ title = "T", seriesIndex = "2.5" }).seriesIndex)
+        assert.is_nil(Plan.payload({ title = "T", seriesIndex = "two" }).seriesIndex)
+    end)
+
     it("leaves out values the server would refuse", function()
         local body = Plan.payload({ title = "T", seriesIndex = 1.5, publishedYear = 20000, coverUrl = "ftp://x", authors = {}, provider = "p", providerId = "1" })
         assert.is_nil(body.seriesIndex)

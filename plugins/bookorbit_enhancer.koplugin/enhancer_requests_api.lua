@@ -132,7 +132,7 @@ end
 
 -- Runs `attempt(access_token)` (in a subprocess: it returns body, err, errbody); on a 401 refreshes once and tries
 -- again. One call at a time.
-local function authed(client, attempt)
+local function authed(client, attempt, what)
     if Api.busy then return nil, "busy" end
     if not Api.signedIn(client) then return nil, "signed_out" end
     Api.busy = true
@@ -150,6 +150,7 @@ local function authed(client, attempt)
             rec = Api.session(client)
             b, e, eb = run(client, function() return attempt(rec.access) end)
         end
+        if not b then logger.warn("[enhancer] requests:", what or "call", "failed:", tostring(e)) end
         return b, e, eb
     end)
     Api.busy = false
@@ -165,7 +166,7 @@ end
 function Api.call(client, method, path, body)
     return authed(client, function(access)
         return client:requestBlocking(method, path, body, { authorization = "Bearer " .. access })
-    end)
+    end, method .. " " .. (path:match("^[^?]*")))
 end
 
 --- GET with a query table.
@@ -178,7 +179,7 @@ end
 --- answered). Returns a list of distinct candidates, or nil, err.
 function Api.search(client, text, limit)
     local path = client:query("/metadata-fetch/stream", { title = text, mediaKind = "ebook", resultsPerProvider = 4 })
-    local result, err = authed(client, function(access)
+    local result, err, errbody = authed(client, function(access)
         local http = require("socket.http")
         local ltn12 = require("ltn12")
         local socket = require("socket")
@@ -204,13 +205,13 @@ function Api.search(client, text, limit)
         local candidates = Plan.candidates(events, function(data) return rapidjson.decode(data) end, limit or 15)
         for _i, candidate in ipairs(candidates) do scrub(candidate) end
         return { candidates = candidates }
-    end)
-    if not result then return nil, err end
+    end, "search")
+    if not result then return nil, err, errbody end
     return result.candidates or {}
 end
 
---- What went wrong, in words for a person (err as returned above).
-function Api.errorText(err)
+--- What went wrong, in words for a person (err and errbody as returned above). A server's own message is added.
+function Api.errorText(err, errbody)
     local _ = require("gettext")
     if err == "signed_out" then return _("Sign in to book requests first.") end
     if err == 401 then return _("Wrong username or password.") end
@@ -218,8 +219,92 @@ function Api.errorText(err)
     if err == 429 then return _("Too many attempts. Wait a minute and try again.") end
     if err == "busy" then return _("Another request is still running.") end
     if err == "cancelled" then return _("Cancelled.") end
-    if type(err) == "number" then return require("ffi/util").template(_("The server said %1."), err) end
+    if type(err) == "number" then
+        local why = type(errbody) == "table" and errbody.message
+        if type(why) == "table" then why = why[1] end
+        local text = require("ffi/util").template(_("The server said %1."), err)
+        if type(why) == "string" and why ~= "" then text = text .. " " .. why:sub(1, 160) end
+        return text
+    end
     return _("Couldn't reach the server.")
+end
+
+-- ---------------------------------------------------------------- covers
+-- Search results and requests carry a cover address on some provider's site. Saved on the device so the lists can
+-- draw them; fetched without any sign-in header (a provider's site must never see our token).
+local MAX_COVERS = 120
+local MAX_COVER_BYTES = 2 * 1024 * 1024
+
+function Api.coverDir()
+    return require("datastorage"):getDataDir() .. "/cache/enhancer/request-covers"
+end
+
+--- Where a cover address is (or will be) saved.
+function Api.coverPath(url)
+    return Api.coverDir() .. "/" .. require("ffi/sha2").md5(url) .. ".img"
+end
+
+--- The saved cover for an address, or nil if it hasn't been fetched.
+function Api.coverFile(url)
+    if type(url) ~= "string" or not url:match("^https?://") then return nil end
+    local path = Api.coverPath(url)
+    return require("libs/libkoreader-lfs").attributes(path, "mode") == "file" and path or nil
+end
+
+--- Fetches the covers not saved yet (in one subprocess; a slow or broken address is skipped). Returns how many arrived.
+function Api.fetchCovers(client, urls)
+    local lfs = require("libs/libkoreader-lfs")
+    local todo, seen = {}, {}
+    for _i, url in ipairs(urls) do
+        if type(url) == "string" and url:match("^https?://") and not seen[url] and not Api.coverFile(url) then
+            seen[url] = true
+            todo[#todo + 1] = { url = url, path = Api.coverPath(url) }
+        end
+    end
+    if #todo == 0 then return 0 end
+    require("util").makePath(Api.coverDir())
+    local result = run(client, function()
+        local http = require("socket.http")
+        local ltn12 = require("ltn12")
+        local socket = require("socket")
+        local socketutil = require("socketutil")
+        local got = 0
+        for _i, job in ipairs(todo) do
+            local tmp = job.path .. ".part"
+            local file = io.open(tmp, "wb")
+            if file then
+                local saved_proxy = http.PROXY
+                http.PROXY = nil
+                socketutil:set_timeout(6, 12)
+                local fine, code = pcall(function()
+                    return socket.skip(1, http.request({ url = job.url, method = "GET", sink = ltn12.sink.file(file) }))
+                end)
+                socketutil:reset_timeout()
+                http.PROXY = saved_proxy
+                local size = lfs.attributes(tmp, "size") or 0
+                if fine and code == 200 and size > 0 and size <= MAX_COVER_BYTES then
+                    os.rename(tmp, job.path)
+                    got = got + 1
+                else
+                    os.remove(tmp)
+                end
+            end
+        end
+        return { got = got }
+    end)
+    -- Keep the folder small: the oldest go first.
+    pcall(function()
+        local files = {}
+        for name in lfs.dir(Api.coverDir()) do
+            local path = Api.coverDir() .. "/" .. name
+            if name:match("%.img$") then files[#files + 1] = { path = path, at = lfs.attributes(path, "modification") or 0 } end
+        end
+        if #files > MAX_COVERS then
+            table.sort(files, function(a, b) return a.at < b.at end)
+            for i = 1, #files - MAX_COVERS do os.remove(files[i].path) end
+        end
+    end)
+    return type(result) == "table" and result.got or 0
 end
 
 return Api

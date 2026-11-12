@@ -124,12 +124,15 @@ end
 --- The body of POST /book-requests for a search result. The server refuses unknown fields and bad types, so every
 --- field is mapped and checked here; nothing is passed through.
 function Plan.payload(candidate, media_kind)
+    -- Providers send the series position as a string ("2") as often as a number.
+    local series_index = candidate.seriesIndex
+    if type(series_index) == "string" and series_index:match("^%d+$") then series_index = tonumber(series_index) end
     local body = {
         title = cleanString(candidate.title or candidate.displayTitle, 500),
         mediaKind = media_kind or "ebook",
         subtitle = cleanString(candidate.subtitle, 500),
         seriesName = cleanString(candidate.seriesName, 500),
-        seriesIndex = integerIn(candidate.seriesIndex, 0, 1000000),
+        seriesIndex = integerIn(series_index, 0, 1000000),
         isbn10 = cleanString(candidate.isbn10, 20),
         isbn13 = cleanString(candidate.isbn13, 20),
         publishedYear = integerIn(candidate.publishedYear, 0, 9999),
