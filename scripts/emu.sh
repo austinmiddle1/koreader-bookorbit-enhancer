@@ -21,7 +21,10 @@ case "${EMU_SIZE:-3q}" in
     full) SIZE=(-W 1264 -H 1680 -D 300) ;;
     3q)   SIZE=(-W 948 -H 1260 -D 225) ;;
     half) SIZE=(-W 632 -H 840 -D 150) ;;
-    *) echo "EMU_SIZE must be full, 3q or half" >&2; exit 2 ;;
+    # Clara Colour: 1072x1448 @ 300dpi (a 6-inch screen); clara3q is 3/4 of it
+    clara) SIZE=(-W 1072 -H 1448 -D 300) ;;
+    clara3q) SIZE=(-W 804 -H 1086 -D 225) ;;
+    *) echo "EMU_SIZE must be full, 3q, half, clara or clara3q" >&2; exit 2 ;;
 esac
 cd "$KOREADER"
 ./kodev run "${SIZE[@]}" "$@" 2>&1 | tee "$ROOT/logs/emu.log"

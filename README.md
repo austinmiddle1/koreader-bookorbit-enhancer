@@ -56,3 +56,11 @@ Turn on KOReader's SSH server on the Kobo (Network menu), add your public key to
 - Panic button: an empty file named `enhancer.disabled` in the KOReader folder turns the plugin off.
 
 See `CLAUDE.md` for details.
+
+## Devices
+Built and tested on the Kobo Libra Colour. The Kobo Clara Colour is the same MediaTek platform (same Wi-Fi scripts,
+frontlight and warmth, battery and 300 ppi colour screen) with a smaller screen (572 dp wide, 772 dp tall against the
+Libra's 674 by 896) and no page-turn buttons or rotation sensor; every screen was checked at its size in the
+emulator (`EMU_SIZE=clara3q`). Both get the four-column Home. Each Kobo needs KOReader (the version in CLAUDE.md), the
+BookOrbit plugin and its own sign-in, Wi-Fi networks and book-request sign-in; `scripts/deploy.sh --usb` puts the
+Enhancer on either.

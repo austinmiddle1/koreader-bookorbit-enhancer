@@ -49,7 +49,8 @@ Out of scope: KOReader core/engine/firmware changes, full retheme, upstreaming.
 ## Commands
 - `scripts/emu.sh` — run the emulator in the foreground (data dir `.emu-home/`, log `logs/emu.log`).
   `-b` skips the rebuild check. Default `EMU_SIZE=3q`: 3/4 of the Libra Colour, 225dpi; Hyprland's
-  1.6 scale makes it 947x1259 (1px short). `half` = exact 632x840 @150, `full` = exact 1264x1680 @300.
+  1.6 scale makes it 947x1259 (1px short). `half` = exact 632x840 @150, `full` = exact 1264x1680 @300. For the Kobo Clara Colour (1072x1448 @300, 6-inch):
+  `EMU_SIZE=clara3q` (3/4 scale) or `clara`.
 - The emulator is signed in to BookOrbit as a test user; that login lives in `.emu-home/` (git-ignored).
 - `scripts/shot.sh [--restart] [--out F]` — save the emulator screen to `shots/latest.png`, then Read it.
   `--restart` stops/relaunches the emulator in the background (needed after any Lua change).

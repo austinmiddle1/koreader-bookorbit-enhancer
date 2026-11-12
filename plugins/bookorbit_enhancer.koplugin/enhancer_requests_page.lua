@@ -56,41 +56,58 @@ local function listPage(plugin, catalog, spec)
     local Geom = require("ui/geometry")
     local px = BoardMetrics.px
     local offset = 0
+    local per = PER_PAGE  -- rows to a page: fewer when the screen is short (the Clara Colour is 120 dp shorter than the Libra Colour)
 
     local function build(page, sw, sh)
         local mx = MenuUI.mx()
         local w = sw - 2 * mx
         local iw = MenuUI.rowsIn(w)
         local list = spec.entries and spec.entries() or {}
-        if offset >= #list then offset = math.max(0, math.floor((#list - 1) / PER_PAGE) * PER_PAGE) end
-        local items = {
-            MenuUI.pageHeader(w, spec.title, { sub = type(spec.sub) == "function" and spec.sub(#list) or spec.sub }),
-            BoardUI.space(nil, px(8)),
-        }
-        local function group(rows)
-            local kept = {}
-            for _i, row in ipairs(rows or {}) do
-                if row then kept[#kept + 1] = row end
+
+        -- The whole page for n rows of the list; the caller keeps the largest n whose page fits the screen.
+        local function assemble(n, height)
+            local at = math.floor(offset / n) * n
+            local items = {
+                MenuUI.pageHeader(w, spec.title, { sub = type(spec.sub) == "function" and spec.sub(#list) or spec.sub }),
+                BoardUI.space(nil, px(8)),
+            }
+            local function group(rows)
+                local kept = {}
+                for _i, row in ipairs(rows or {}) do
+                    if row then kept[#kept + 1] = row end
+                end
+                if #kept > 0 then
+                    items[#items + 1] = MenuUI.group(w, kept)
+                    items[#items + 1] = BoardUI.space(nil, px(12))
+                end
             end
-            if #kept > 0 then
-                items[#items + 1] = MenuUI.group(w, kept)
-                items[#items + 1] = BoardUI.space(nil, px(12))
+            if spec.head then group(spec.head(iw)) end
+            local rows = {}
+            for i = at + 1, math.min(#list, at + n) do rows[#rows + 1] = spec.row(list[i], iw, i) end
+            group(rows)
+            if #list > n then
+                group({
+                    MenuUI.row(iw, { icon = "chevron-left", label = _("Previous"), action = at > 0 and { kind = "enh_rpage", delta = -1 } or nil }),
+                    MenuUI.row(iw, { icon = "chevron-right", label = T(_("Next · page %1 of %2"), math.floor(at / n) + 1, math.ceil(#list / n)),
+                        action = at + n < #list and { kind = "enh_rpage", delta = 1 } or nil }),
+                })
             end
+            if spec.foot then group(spec.foot(iw)) end
+            return BoardUI.vstack({ w = sw, h = height, pad = { px(6), mx, px(12), mx } }, items), at
         end
-        if spec.head then group(spec.head(iw)) end
-        local rows = {}
-        for i = offset + 1, math.min(#list, offset + PER_PAGE) do rows[#rows + 1] = spec.row(list[i], iw, i) end
-        group(rows)
-        if #list > PER_PAGE then
-            group({
-                MenuUI.row(iw, { icon = "chevron-left", label = _("Previous"), action = offset > 0 and { kind = "enh_rpage", delta = -1 } or nil }),
-                MenuUI.row(iw, { icon = "chevron-right", label = T(_("Next · page %1 of %2"), math.floor(offset / PER_PAGE) + 1, math.ceil(#list / PER_PAGE)),
-                    action = offset + PER_PAGE < #list and { kind = "enh_rpage", delta = 1 } or nil }),
-            })
+
+        local count = PER_PAGE
+        while count > 2 do
+            local natural = assemble(count)
+            if natural:getSize().h <= sh then break end
+            count = count - 1
         end
-        if spec.foot then group(spec.foot(iw)) end
+        per = count
+        if offset >= #list then offset = math.max(0, math.floor((#list - 1) / per) * per) end
+        local stack, at = assemble(per, sh)
+        offset = at
         page.panel_rect = Geom:new{ x = 0, y = 0, w = sw, h = sh }
-        return BoardUI.vstack({ w = sw, h = sh, pad = { px(6), mx, px(12), mx } }, items)
+        return stack
     end
 
     local page = MenuPage:new{
@@ -100,12 +117,12 @@ local function listPage(plugin, catalog, spec)
             if type(action) ~= "table" then return true end
             local ok, err = pcall(function()
                 if action.kind == "enh_rpage" then
-                    offset = math.max(0, offset + action.delta * PER_PAGE)
+                    offset = math.max(0, offset + action.delta * per)
                     pg:refresh()
                     if spec.prepare then
                         local list = spec.entries()
                         local slice = {}
-                        for i = offset + 1, math.min(#list, offset + PER_PAGE) do slice[#slice + 1] = list[i] end
+                        for i = offset + 1, math.min(#list, offset + per) do slice[#slice + 1] = list[i] end
                         quiet(function() if spec.prepare(slice) then pg:refresh() end end)
                     end
                 elseif spec.on_action then
