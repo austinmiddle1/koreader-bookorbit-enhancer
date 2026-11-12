@@ -153,3 +153,19 @@ saved network to wpa_supplicant (`addSaved`) and lets wpa_supplicant scan and jo
 `getCurrentNetwork` for up to 20 s. `NetworkMgr:reconnectOrShowNetworkMenu` is wrapped to try this first
 (and to show no "Authenticating…" box); if it doesn't connect, KOReader's own code runs unchanged. The
 background sync uses `addSaved` at 4 s and the scan-based `run` as its fallback.
+
+## New Kobo: no saved network, wrong password (added with the Clara Colour)
+- **No saved network.** A Kobo nobody has connected has nothing to reconnect to. The Home Wi-Fi tile then asks the way
+  KOReader's Network menu does (interactive, so it lists the networks in range), and the background sync does not try
+  (`Policy.decide`: `saved_networks == 0` waits, reason `no_saved_network`).
+- **Wrong password** (`enhancer_wifi_password.lua`). KOReader counts only plain "disconnected" events as failed
+  attempts (four, ten seconds apart) and ends with "Failed to authenticate". The supplicant reports a wrong key outright
+  (`reason=WRONG_KEY`, "pre-shared key may be incorrect"), so that ends the attempt at once and the message names the
+  problem. KOReader saves a typed password before knowing it works: a password that was new in the attempt is forgotten
+  when it fails; a long-saved one is kept and the message says to forget and re-enter it.
+- **Diagnostics** (`enhancer_wifi_diag.lua`): before a failed attempt is torn down, crash.log gets the supplicant's state,
+  whether the saved network was seen (channel and signal), the configured networks and flags, and the driver's last messages.
+- **Menu tab.** With BookOrbit's button first, KOReader's top menu opened on BookOrbit's tab on a device that had never used
+  the menu, and that tab goes to BookOrbit, so the menu never showed. Taps in the middle and right of the top now open the
+  next tab; the far left stays BookOrbit's (`enhancer_menubar.lua`).
+

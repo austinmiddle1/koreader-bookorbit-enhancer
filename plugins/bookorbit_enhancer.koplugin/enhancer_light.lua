@@ -54,19 +54,20 @@ function Light.rows(iw)
     local BoardMetrics = require("bookorbit_board_metrics")
     local MenuUI = require("bookorbit_menu_ui")
     local INK, px = BoardMetrics.INK, BoardMetrics.px
-    local text, hstack, space = BoardUI.text, BoardUI.hstack, BoardUI.space
+    local text, hstack, space, flex = BoardUI.text, BoardUI.hstack, BoardUI.space, BoardUI.flex
     local rows = {}
 
     local function line(icon_name, icon_action, level, which, label)
         local row_h = px(44)
         local btn = px(44)
+        local ext_w = px(48)                  -- the Min and Max pills
         local value_w = px(48)
-        local track_w = iw - 3 * btn - value_w
+        local track_w = iw - 3 * btn - 2 * ext_w - value_w
         local frac = (level.max > level.min) and (level.cur - level.min) / (level.max - level.min) or 0
         frac = math.min(1, math.max(0, frac))
         local filled = math.floor(track_w * frac)
         local track_h = math.max(3, px(4))
-        local knob = px(14)
+        local knob = px(18)                   -- a finger-sized handle to drag
         local y0 = math.floor((row_h - track_h) / 2)
         local bar_layers = {
             { widget = BoardUI.rect(track_w, track_h, INK.gc), x = 0, y = y0 },
@@ -74,6 +75,7 @@ function Light.rows(iw)
             { widget = BoardUI.circle(knob, { bg = INK.black }, space(1, 1)),
                 x = math.min(track_w - knob, math.max(0, filled - math.floor(knob / 2))), y = math.floor((row_h - knob) / 2) },
         }
+        -- Taps anywhere on the bar set that level (dragging is handled by the page: Light.enableDrag).
         local cell_w = math.floor(track_w / CELLS)
         for i = 1, CELLS do
             bar_layers[#bar_layers + 1] = {
@@ -83,11 +85,17 @@ function Light.rows(iw)
         end
         local bar = BoardUI.overlay(track_w, row_h, bar_layers)
         local percent = (level.max > level.min) and math.floor(frac * 100 + 0.5) or 0
+        local function extreme(name, kind)
+            local pill = MenuUI.pill(name, { kind = "outline", w = ext_w - px(4), h = 32, s = 12, pad_x = 2 })
+            return BoardUI.hit(hstack({ w = ext_w, h = row_h }, { flex(0), pill, flex(0) }), { kind = kind, which = which })
+        end
         rows[#rows + 1] = hstack({ w = iw, h = row_h }, {
             MenuUI.iconButton(icon_name, icon_action, { size = 22 }),
+            extreme(_("Min"), "light_min"),
             MenuUI.iconButton("minus", { kind = "light_step", which = which, delta = -1 }, { size = 18, sw = 2.5 }),
             bar,
             MenuUI.iconButton("plus", { kind = "light_step", which = which, delta = 1 }, { size = 18, sw = 2.5 }),
+            extreme(_("Max"), "light_max"),
             text(label or (percent .. "%"), { s = 15, b = true, w = value_w, align = "right" }),
         })
     end
@@ -115,6 +123,13 @@ function Light.handle(action)
         p:updateResumeFrontlightState()
         return true
     end
+    if kind == "light_min" or kind == "light_max" then
+        local level = action.which == "fl" and brightness() or warmth()
+        if not level then return true end
+        local value = kind == "light_min" and level.min or level.max
+        if action.which == "fl" then setBrightness(value) else setWarmth(value) end
+        return true
+    end
     if kind == "light_set" or kind == "light_step" then
         local level = action.which == "fl" and brightness() or warmth()
         if not level then return true end
@@ -131,12 +146,88 @@ function Light.handle(action)
     return false
 end
 
+-- ------------------------------------------------------------ dragging
+-- Where a bar is on screen, from the tap cells its row made (page.hits): { which =, x =, w =, y =, h = } for the bar
+-- under `pos` (a finger's width of slack all round), or nil.
+function Light.barAt(page, pos)
+    local bars = {}
+    for _i, area in ipairs(page.hits or {}) do
+        local a, d = area.action, area.dimen
+        if a and a.kind == "light_set" and d then
+            local bar = bars[a.which]
+            if not bar then
+                bars[a.which] = { which = a.which, x0 = d.x, x1 = d.x + d.w, y0 = d.y, y1 = d.y + d.h }
+            else
+                bar.x0, bar.x1 = math.min(bar.x0, d.x), math.max(bar.x1, d.x + d.w)
+                bar.y0, bar.y1 = math.min(bar.y0, d.y), math.max(bar.y1, d.y + d.h)
+            end
+        end
+    end
+    local slack = require("bookorbit_board_metrics").px(14)
+    for _which, bar in pairs(bars) do
+        if pos.x >= bar.x0 - slack and pos.x <= bar.x1 + slack and pos.y >= bar.y0 - slack and pos.y <= bar.y1 + slack then
+            return { which = bar.which, x = bar.x0, w = bar.x1 - bar.x0 }
+        end
+    end
+    return nil
+end
+
+local REDRAW_EVERY = 0.12    -- seconds: the screen follows the finger at e-ink pace; the level itself follows at once
+
+--- A finger moving over a bar: sets that level to where it is. Returns true if it took the gesture.
+function Light.pan(page, ges)
+    if not (ges and ges.pos) then return false end
+    local drag = page._light_drag
+    if not drag then
+        local bar = Light.barAt(page, ges.pos)
+        if not bar then return false end
+        drag = { which = bar.which, x = bar.x, w = math.max(1, bar.w), last = 0 }
+        page._light_drag = drag
+    end
+    local fraction = math.min(1, math.max(0, (ges.pos.x - drag.x) / drag.w))
+    Light.handle({ kind = "light_set", which = drag.which, fraction = fraction })
+    local now = require("socket").gettime()
+    if drag.flush then UIManager:unschedule(drag.flush) end
+    if now - drag.last >= REDRAW_EVERY then
+        drag.last = now
+        page:refresh("fast")
+    else
+        drag.flush = function() drag.last = require("socket").gettime(); page:refresh("fast") end
+        UIManager:scheduleIn(REDRAW_EVERY, drag.flush)
+    end
+    return true
+end
+
+--- The finger lifted: one clean redraw at the final level.
+function Light.panRelease(page)
+    local drag = page._light_drag
+    if not drag then return false end
+    if drag.flush then UIManager:unschedule(drag.flush) end
+    page._light_drag = nil
+    page:refresh("ui")
+    return true
+end
+
+--- Makes a MenuPage class (the sheet, the reading panel) follow a finger dragged along a bar.
+function Light.enableDrag(Class)
+    local base_init = Class.init
+    function Class:init()
+        base_init(self)
+        local GestureRange = require("ui/gesturerange")
+        self.ges_events.PanLight = { GestureRange:new{ ges = "pan", range = self.dimen } }
+        self.ges_events.PanReleaseLight = { GestureRange:new{ ges = "pan_release", range = self.dimen } }
+    end
+    function Class:onPanLight(_, ges) return Light.pan(self, ges) end
+    function Class:onPanReleaseLight() return Light.panRelease(self) end
+end
+
 -- ------------------------------------------------------------ the standalone sheet
 local LightPage
 local function class()
     if LightPage then return LightPage end
     local MenuPage = require("bookorbit_menu_page")
     LightPage = MenuPage:extend{ name = "enhancer_light", covers_fullscreen = false }
+    Light.enableDrag(LightPage)
     function LightPage:paintTo(bb, x, y) self[1]:paintTo(bb, x, y) end
     function LightPage:refresh(mode)
         self:rebuild()

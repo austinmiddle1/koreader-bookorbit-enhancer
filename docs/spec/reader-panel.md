@@ -36,7 +36,7 @@ its bars, so the book re-renders live behind the "Aa" sheet.
 **Light sheet.** `enhancer_light.lua`: brightness and warmth on one line each, hung from the bottom edge
 (compact, the page stays visible above it). It replaces KOReader's centred frontlight dialog everywhere
 (`Device:showLightDialog`: the Light gesture, BookOrbit's Light tile) and is the sun button's sheet in the
-reading panel. Tap a bar to set a level, +/- to step, the sun to switch the light off or on.
+reading panel. Tap a bar to set a level, or drag along it (the level follows the finger at once; the screen redraws about eight times a second and once more when the finger lifts, `Light.enableDrag` on the sheet and on the reading panel), +/- to step, Min and Max to jump to the ends (Min on brightness is off, as in KOReader's own dialog), the sun to switch the light off or on. With the Light sheet switched off in Settings > Enhancer, the Light tile, the Light gesture and the reading panel's sun button all open KOReader's own frontlight dialog.
 
 **Also in the panel.** A search button in the top bar (no bookmark button: the top-right corner tap already marks the page), time left in the bottom line (the
 statistics plugin's average seconds per page), a font list in the Aa sheet (four to a page, applied live

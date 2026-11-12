@@ -75,6 +75,11 @@ local function dispatch(line)
         end
         return
     end
+    if line == "light" then
+        -- Emulator only: what the Light gesture does.
+        require("device"):showLightDialog()
+        return
+    end
     local pos_path, pos_percent = line:match("^setpos%s+(.-)%s+(%d+%.?%d*)$")
     if pos_path then
         -- Emulator only: open a book, go to a percentage, close it (KOReader writes its own progress file with the exact
@@ -142,6 +147,19 @@ local function dispatch(line)
     if text then
         local top = UIManager:getTopmostVisibleWidget()
         if top and top.setInputText then top:setInputText(text) else logger.warn("[enhancer] devinput: no text box on top") end
+        return
+    end
+    local drag_x, drag_y, drag_to = line:match("^drag%s+(%d+)%s+(%d+)%s+(%d+)")
+    if drag_x then
+        -- Emulator only: a finger dragged along a line (pan events, then the release), as scripts/tap.sh X Y drag X2.
+        local x0, y0, x1 = tonumber(drag_x), tonumber(drag_y), tonumber(drag_to)
+        local steps = 8
+        logger.info("[enhancer] devinput: drag", x0, y0, "->", x1)
+        for i = 0, steps do
+            local pos = Geom:new{ x = math.floor(x0 + (x1 - x0) * i / steps), y = y0, w = 0, h = 0 }
+            UIManager:sendEvent(Event:new("Gesture", { ges = "pan", pos = pos, relative = { x = x1 - x0, y = 0 }, direction = x1 >= x0 and "east" or "west", time = time.now() }))
+        end
+        UIManager:sendEvent(Event:new("Gesture", { ges = "pan_release", pos = Geom:new{ x = x1, y = y0, w = 0, h = 0 }, time = time.now() }))
         return
     end
     local cmd, x, y, dir = line:match("^(%a+)%s+(%d+)%s+(%d+)%s*(%a*)")

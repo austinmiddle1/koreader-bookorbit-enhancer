@@ -98,6 +98,67 @@ local function replaceStrip(SettingsPage, findSlot)
     return true
 end
 
+-- With BookOrbit's button first, KOReader's top menu can open on BookOrbit's tab, and that tab's job is to go to
+-- BookOrbit: the menu never shows. KOReader picks the tab from where the top of the screen is tapped: the far left
+-- third the first tab, the far right the last, the middle the one used last, which is the first on a device that has
+-- not used the menu yet (a new one). A tap on the far left stays BookOrbit's tab (its button is there); the others open
+-- the next tab instead.
+local function bookorbitFirst()
+    local ok, order = pcall(require, ORDERS[1])
+    return ok and type(order) == "table" and type(order[BUTTONS]) == "table" and order[BUTTONS][1] == TAB_ID
+end
+
+--- Pure: the tab to open when none was named (a key, a layout change): the remembered one, but never BookOrbit's.
+function Menubar.openingTab(asked, remembered, first_is_bookorbit)
+    if asked ~= nil then return asked end
+    if (remembered or 1) == 1 and first_is_bookorbit then return 2 end
+    return nil
+end
+
+--- Pure: the tab for a tap at `x` on a screen `width` wide, as KOReader picked it (`index`).
+function Menubar.locationTab(index, x, width, first_is_bookorbit)
+    if index ~= 1 or not first_is_bookorbit then return index end
+    if x ~= nil and width and x < width / 3 then return 1 end
+    return 2
+end
+
+local function wrapMenu(Class, remembered)
+    local done = false
+    if type(Class.onShowMenu) == "function" then
+        local orig = Class.onShowMenu
+        Class.onShowMenu = function(self, tab_index, do_not_show)
+            local fine, tab = pcall(function() return Menubar.openingTab(tab_index, remembered(self), bookorbitFirst()) end)
+            return orig(self, fine and tab or tab_index, do_not_show)
+        end
+        done = true
+    end
+    if type(Class._getTabIndexFromLocation) == "function" then
+        local orig = Class._getTabIndexFromLocation
+        Class._getTabIndexFromLocation = function(self, ges)
+            local index = orig(self, ges)
+            local fine, tab = pcall(function()
+                return Menubar.locationTab(index, ges and ges.pos and ges.pos.x or nil, require("device").screen:getWidth(), bookorbitFirst())
+            end)
+            return fine and tab or index
+        end
+        done = true
+    end
+    return done
+end
+
+local function installOpeningTab()
+    local done = false
+    local ok_fm, FileManagerMenu = pcall(require, "apps/filemanager/filemanagermenu")
+    if ok_fm and type(FileManagerMenu) == "table" then
+        done = wrapMenu(FileManagerMenu, function() return G_reader_settings:readSetting("filemanagermenu_tab_index") end) or done
+    end
+    local ok_rm, ReaderMenu = pcall(require, "apps/reader/modules/readermenu")
+    if ok_rm and type(ReaderMenu) == "table" then
+        done = wrapMenu(ReaderMenu, function(self) return self.last_tab_index end) or done
+    end
+    return done
+end
+
 --- Call once BookOrbit's code can be loaded. findSlot(fn, name) finds an upvalue of a BookOrbit function
 --- (enhancer_bo_settings.lua owns it).
 function Menubar.install(findSlot)
@@ -118,6 +179,7 @@ function Menubar.install(findSlot)
         end
     end
     pcall(applyAll)  -- BookOrbit may have run already
+    pcall(installOpeningTab)
     Menubar.installed = true
     if findSlot then
         local fine, SettingsPage = pcall(require, "bookorbit_settings_page")

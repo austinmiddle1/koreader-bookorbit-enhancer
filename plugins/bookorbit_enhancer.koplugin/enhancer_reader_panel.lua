@@ -319,6 +319,7 @@ local function class()
     if ReaderPanel then return ReaderPanel end
     local MenuPage = require("bookorbit_menu_page")
     ReaderPanel = MenuPage:extend{ name = "enhancer_reader_panel", covers_fullscreen = false }
+    require("enhancer_light").enableDrag(ReaderPanel)   -- the brightness sheet's bars can be dragged
     -- Only the bars are drawn; the book shows through between them.
     function ReaderPanel:paintTo(bb, x, y)
         self[1]:paintTo(bb, x, y)
@@ -418,6 +419,9 @@ local function onAction(page, action)
     elseif kind == "view" then
         page.view = action.view or nil
         page:refresh()
+    elseif kind == "brightness" and not require("enhancer_features").on("feat_light") then
+        -- The light sheet is switched off in Settings: KOReader's own dialog (Device:showLightDialog goes to it too).
+        pcall(function() require("device"):showLightDialog() end)
     elseif kind == "aa" or kind == "more" or kind == "brightness" then
         if kind == "brightness" then kind = "light" end
         -- The button of the sheet that is up closes it (Aa also closes its font list).
