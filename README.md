@@ -17,6 +17,8 @@ as the home screen. KOReader and the BookOrbit plugin stay unmodified.
   so books not on the Kobo open too; their Download button becomes **Queue download**, and the queue downloads
   on a later background sync. Mark as read, Want to read and the other statuses work offline and are sent on
   the next sync.
+- **Book requests.** Sign in once (the password isn't stored), then search for a book that isn't in the library,
+  request it, and follow its progress from the Kobo. Settings > Enhancer > Book requests.
 - **BookOrbit as home**, at startup and after closing a book, with pages you can add, delete, rename and
   reorder, a default layout, and tiles that all share one style.
 - **Reading panel.** Tapping the top or bottom of a book opens one Kobo-style panel in place of KOReader's

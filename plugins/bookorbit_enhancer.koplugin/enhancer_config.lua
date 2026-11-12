@@ -20,6 +20,7 @@ Config.DEFAULTS = {
     feat_light = true,           -- the compact light sheet
     feat_wifi = true,            -- faster Wi-Fi connect (remembered channels, quicker address lookup)
     feat_menubar = true,         -- BookOrbit first in the menu bar
+    feat_requests = true,        -- book requests (Settings > Enhancer > Book requests)
     details_fill = true,         -- store each book's page during sync
     -- Queued downloads (enhancer_queue_run.lua)
     queue_books = 3,             -- books per sync (0 = no limit)

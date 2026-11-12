@@ -22,6 +22,8 @@ Features.LIST = {
       sub = "Compact brightness and warmth sheet" },
     { key = "plain_tiles", icon = "layout-grid", label = "Plain Home tiles",
       sub = "Clock and Continue reading drawn like the other tiles" },
+    { key = "feat_requests", icon = "book-heart", label = "Book requests",
+      sub = "Ask BookOrbit for books that aren't in the library, and follow them" },
     { key = "feat_wifi", icon = "wifi", label = "Faster Wi-Fi connect", restart = true,
       sub = "Remembered channels and a quicker address lookup" },
     { key = "feat_menubar", icon = "menu", label = "BookOrbit first in the menu bar", restart = true,

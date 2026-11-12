@@ -256,6 +256,18 @@ local function body(page, w, embedded)
             toggle = Features.switch(st, feature.key), action = { kind = "enh_feature", key = feature.key, restart = feature.restart } })
     end
 
+    -- Book requests: one row opening the requests pages (hidden when the feature is off).
+    local requests = false
+    if Features.enabled(st, "feat_requests") then
+        pcall(function()
+            local Api = require("enhancer_requests_api")
+            local client = page.catalog and page.catalog.client
+            local who = client and Api.signedIn(client) and T(_("Signed in as %1"), Api.username(client) or "?") or _("Sign in to ask for books")
+            requests = MenuUI.row(iw, { icon = "book-heart", label = _("Book requests"), sub = who, sublines = 2, chevron = true,
+                action = { kind = "enh_requests" } })
+        end)
+    end
+
     -- What waits for the next sync, and the limits on queued downloads.
     local parts = {}
     if queue_count > 0 then parts[#parts + 1] = queue_count == 1 and _("1 book queued") or T(_("%1 books queued"), queue_count) end
@@ -337,6 +349,8 @@ local function body(page, w, embedded)
         space(nil, px(16)),
         MenuUI.section(w, _("Queued downloads"), MenuUI.group(w, queued, { inset = 0 })),
         space(nil, px(16)),
+        requests and MenuUI.section(w, _("Book requests"), MenuUI.group(w, { requests }, { inset = 0 })) or false,
+        requests and space(nil, px(16)) or false,
         MenuUI.section(w, _("Covers"), MenuUI.group(w, covers, { inset = 0 })),
         space(nil, px(16)),
         MenuUI.section(w, _("Clear"), MenuUI.group(w, clear, { inset = 0 })),
@@ -396,6 +410,8 @@ local function handle(page, action)
     elseif kind == "enh_queue" then
         local client = page.catalog and page.catalog.client or {}
         require("enhancer_queue_page").open(page.plugin, page.catalog, tostring(client.server_url) .. "|" .. tostring(client.username))
+    elseif kind == "enh_requests" then
+        require("enhancer_requests_page").open(page.plugin, page.catalog)
     elseif kind == "enh_queue_now" then
         local d = WifiSync.syncNow(false, true)
         if not (d and d.action ~= "wait") then
